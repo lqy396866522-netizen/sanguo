@@ -13,6 +13,7 @@ import {
   view,
 } from 'cc';
 import type { Rarity, TraitColor } from '../core/types.ts';
+import { formatNum as coreFormatNum } from '../core/ResourceManager.ts';
 import { BreathMode, ButtonFX, GlowPulse, IdleBreath, ShineSweep } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
@@ -40,9 +41,101 @@ export function hexColor(hex: string, alpha = 255): Color {
 }
 
 export function formatNum(n: number): string {
-  if (n >= 100000000) return `${(n / 100000000).toFixed(2)}亿`;
-  if (n >= 10000) return `${(n / 10000).toFixed(1)}万`;
-  return `${Math.round(n)}`;
+  return coreFormatNum(n);
+}
+
+/**
+ * 通用 300ms 防连点点击绑定（V1 GEN-01）
+ * 所有会扣资源/领奖的按钮统一使用，300ms 内重复点击静默忽略
+ */
+export function bindThrottleClick(
+  node: Node,
+  onClick: () => void,
+  cooldownMs = 300,
+  playClickSfx = true,
+): void {
+  let lockedUntil = 0;
+  node.on(Node.EventType.TOUCH_END, () => {
+    const now = Date.now();
+    if (now < lockedUntil) return;
+    lockedUntil = now + cooldownMs;
+    if (playClickSfx) AudioManager.inst.playSfx('sfx_click', 0.65);
+    onClick();
+  });
+}
+
+/**
+ * 通用长按加速连击绑定（V1 GEN-02）：
+ * - 短按（<0.4s 松手）触发 1 次 onTick，走 300ms 防连点
+ * - 长按 ≥0.4s 进入连击态：每 0.12s 触发 1 次，持续 1.5s 后加速至每 0.06s 触发 1 次
+ * - 松手、移出或 onTick 返回 false（资源耗尽/达上限）时立即停止
+ */
+export function bindLongPressRepeat(
+  node: Node,
+  onTick: () => boolean,
+  onShortClick?: () => void,
+): void {
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
+  let repeatTimer: ReturnType<typeof setTimeout> | null = null;
+  let pressedAt = 0;
+  let repeating = false;
+  let lastShortClickAt = 0;
+
+  const stop = () => {
+    if (startTimer !== null) {
+      clearTimeout(startTimer);
+      startTimer = null;
+    }
+    if (repeatTimer !== null) {
+      clearTimeout(repeatTimer);
+      repeatTimer = null;
+    }
+    repeating = false;
+  };
+
+  const scheduleNext = () => {
+    if (!node.isValid) {
+      stop();
+      return;
+    }
+    const elapsed = Date.now() - pressedAt;
+    const interval = elapsed >= 1500 ? 60 : 120;
+    repeatTimer = setTimeout(() => {
+      repeatTimer = null;
+      if (!node.isValid || !repeating) return;
+      const keepGoing = onTick();
+      if (keepGoing) scheduleNext();
+      else stop();
+    }, interval);
+  };
+
+  node.on(Node.EventType.TOUCH_START, () => {
+    stop();
+    pressedAt = Date.now();
+    startTimer = setTimeout(() => {
+      startTimer = null;
+      if (!node.isValid) return;
+      repeating = true;
+      const keepGoing = onTick();
+      if (keepGoing) scheduleNext();
+      else stop();
+    }, 400);
+  });
+
+  node.on(Node.EventType.TOUCH_END, () => {
+    const wasRepeating = repeating;
+    stop();
+    if (!wasRepeating) {
+      const now = Date.now();
+      if (now - lastShortClickAt < 300) return;
+      lastShortClickAt = now;
+      AudioManager.inst.playSfx('sfx_click', 0.65);
+      if (onShortClick) onShortClick();
+      else onTick();
+    }
+  });
+
+  node.on(Node.EventType.TOUCH_CANCEL, stop);
 }
 
 export function getViewportSize(): { width: number; height: number } {
@@ -153,17 +246,37 @@ export function createButton(
   return btn;
 }
 
+let activeToastNode: Node | null = null;
+let activeToastMsg = '';
+let activeToastExpireAt = 0;
+
+/** 全局单行 Toast（V1 GEN-09）：1.5 秒消失，同类提示自动合并防叠罗汉 */
 export function showToast(root: Node, message: string, colorHex = '#FEF08A'): void {
+  const now = Date.now();
+  if (activeToastNode && activeToastNode.isValid && activeToastMsg === message && now < activeToastExpireAt) {
+    // 同类提示合并：重置停留时间，不重复堆叠
+    activeToastNode.destroy();
+    activeToastNode = null;
+  }
+
   const toast = createNode('Toast', 520, 62, root, 0, 260);
   drawBox(toast, 520, 62, '#0F172A', 16, colorHex, 2, 235);
   createLabel(message, 24, colorHex, toast, 0, 0, 490);
   const op = toast.addComponent(UIOpacity);
   op.opacity = 0;
+
+  activeToastNode = toast;
+  activeToastMsg = message;
+  activeToastExpireAt = now + 1500;
+
   tween(op)
-    .to(0.16, { opacity: 255 })
-    .delay(1.1)
-    .to(0.35, { opacity: 0 })
-    .call(() => toast.destroy())
+    .to(0.15, { opacity: 255 })
+    .delay(1.15)
+    .to(0.2, { opacity: 0 })
+    .call(() => {
+      if (activeToastNode === toast) activeToastNode = null;
+      if (toast.isValid) toast.destroy();
+    })
     .start();
   tween(toast).to(0.2, { position: new Vec3(0, 290, 0) }).start();
 }

@@ -13,6 +13,7 @@ import {
   needsTierBreakthrough,
 } from '../core/meta/GrowthSystem.ts';
 import { SeededRng } from '../core/SeededRng.ts';
+import { ResourceManager } from '../core/ResourceManager.ts';
 import { TimeService } from '../core/TimeService.ts';
 import type {
   GachaPullItem,
@@ -43,12 +44,38 @@ export class PlayerStore {
 
   public loadStatus: LoadSaveResult['status'] = 'ok';
   public timeRollbackDetected = false;
+  public readonly resources: ResourceManager;
 
   constructor(repo: IRepository = new LocalRepository()) {
     this.repo = repo;
     const nowMs = TimeService.now();
     this.state = createInitialSaveV2(nowMs);
+    this.resources = new ResourceManager(
+      () => this.state,
+      (immediate) => this.persist(immediate),
+    );
     this.initFromRepo(nowMs);
+  }
+
+  /** 判断某元宝确认弹窗今日是否已勾选「不再提示」 */
+  shouldSkipConfirm(confirmKey: string): boolean {
+    return Boolean(this.state.daily?.skipConfirmKeys?.includes(confirmKey));
+  }
+
+  /** 记录某确认弹窗今日不再提示（UTC+8 次日 00:00 自动清空） */
+  markSkipConfirmToday(confirmKey: string): void {
+    if (!this.state.daily) {
+      this.state.daily = {
+        dayKey: TimeService.getBeijingDayKey(),
+        resetAt: TimeService.now(),
+        adCounts: {},
+        skipConfirmKeys: [],
+      };
+    }
+    if (!this.state.daily.skipConfirmKeys.includes(confirmKey)) {
+      this.state.daily.skipConfirmKeys.push(confirmKey);
+      this.persist(false);
+    }
   }
 
   private initFromRepo(nowMs: number): void {
