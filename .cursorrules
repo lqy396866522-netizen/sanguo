@@ -1,0 +1,19 @@
+# 《主公别放箭》项目开发铁律 (.cursorrules)
+
+## 1. 单功能原子开发与独立 Git 提交推送（最高优先级）
+1. **一文档一功能**：每次开发任务严格只对应 `docs/features/XX_*.md` 中的 **1 个功能**，严禁一次开发或修改多个不相关功能。
+2. **先审预警再写码**：开工前必须先核对目标单功能文档中的 `【⚠️ 需求预警 / 优化建议】`，有未拍板项必须先向老板确认。
+3. **多轮自测门禁**：功能完成后必须依次通过：
+   - Round 1：`.\node_modules\.bin\tsc --noEmit`（0 报错）
+   - Round 2：补充/更新对应单元测试并运行 `npm test`（100% 通过）
+   - Round 3：逐项通过该功能文档的边界/异常/防连点/重启存档自测清单
+4. **独立 Commit + Push**：
+   - 更新 `docs/FEATURE_OVERVIEW.md` 进度表；
+   - `git status` 确认仅含当前单功能改动，**严禁将多个功能混在同一个 commit 中提交**；
+   - 按 `feat(mX-XX): <功能简述>` 提交并立即 `git push origin master`。
+
+## 2. 技术与工程约束
+- 引擎：Cocos Creator 3.8.7（TypeScript），逻辑层（`assets/scripts/core/`）保持纯 TS 无引擎依赖，便于 Node 直接跑单测与平衡模拟。
+- 禁止在同节点共存 `Graphics` 与 `Sprite`（使用 `ArtAssetManager.applyToNode`）。
+- 保留 `GameApp.ts` 底部 `Director.EVENT_AFTER_SCENE_LAUNCH` 动态挂载逻辑。
+- Windows PowerShell 环境，禁止使用 `grep -n`。
