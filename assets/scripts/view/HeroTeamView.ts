@@ -2,14 +2,11 @@ import { Label, Node } from 'cc';
 import { FACTION_META, HERO_CONFIGS, HERO_MAP, ROLE_LABELS } from '../core/configs/HeroConfigs.ts';
 import type { RouteTarget } from '../core/configs/ResourceSourceConfigs.ts';
 import {
-  calcHeroAtk,
-  calcHeroGuard,
   calcHeroPower,
   calcTotalHeroLevel,
   getHeroLevelUpCost,
   getHeroMaxLevel,
   getHeroSynthSoulCost,
-  getStarUpShardCost,
   getTierBreakCost,
   needsTierBreakthrough,
 } from '../core/meta/GrowthSystem.ts';
@@ -749,112 +746,6 @@ export class HeroTeamView {
       this.synthHeroId = null;
       this.deps.onRoute?.('gacha');
     }, 20);
-  }
-
-  /** 已拥有英雄快捷详情弹窗（M1-05 将升级为全屏独立详情页） */
-  private renderHeroModal(heroId: string): void {
-    const cfg = HERO_MAP[heroId];
-    if (!cfg) return;
-    const data = this.store.data;
-    const hs = data.heroes[heroId];
-    if (!hs) return;
-    const inTeam = data.team.includes(heroId);
-
-    const mask = createNode('ModalMask', 750, 1334, this.root, 0, -45);
-    drawBox(mask, 750, 1334, '#020617', 0, undefined, 0, 200);
-    mask.on(Node.EventType.TOUCH_END, () => {
-      this.selectedHeroId = null;
-      this.render();
-    });
-
-    const box = createNode('DetailBox', 640, 680, mask, 0, 20);
-    drawBox(box, 640, 680, '#2B1B12', 22, RARITY_COLORS[cfg.rarity], 3);
-    box.on(Node.EventType.TOUCH_END, (e: { propagationStopped: boolean }) => {
-      e.propagationStopped = true;
-    });
-
-    createLabel(`${cfg.rarity} · ${cfg.name}（${cfg.title}）`, 30, RARITY_COLORS[cfg.rarity], box, 0, 285);
-    createLabel(
-      `阵营：${FACTION_META[cfg.faction].name}  |  定位：${ROLE_LABELS[cfg.role]}  |  射程：${cfg.range}`,
-      18,
-      FACTION_META[cfg.faction].colorHex,
-      box,
-      0,
-      242,
-      600,
-    );
-    createLabel(
-      `Lv.${hs.level}/${getHeroMaxLevel(hs.tier)} (+${hs.tier}阶)  攻击 ${formatNum(calcHeroAtk(hs))}  守护 ${formatNum(calcHeroGuard(hs))}  战力 ${formatNum(calcHeroPower(hs))}`,
-      19,
-      '#FEF08A',
-      box,
-      0,
-      202,
-      600,
-    );
-
-    const skillBox = createNode('SkillBox', 580, 280, box, 0, 26);
-    drawBox(skillBox, 580, 280, '#1E140E', 14, '#8C5B35', 1.5);
-    createLabel(`【被动·${cfg.passiveName}】${cfg.passiveDesc}`, 17, '#4ADE80', skillBox, 0, 102, 540, Label.HorizontalAlign.LEFT);
-    createLabel(`【普攻·${cfg.basicAttack.name}】${cfg.basicAttack.desc}`, 17, '#CBD5E1', skillBox, 0, 38, 540, Label.HorizontalAlign.LEFT);
-    createLabel(`【技能·${cfg.activeSkill.name}】(CD ${cfg.activeSkill.cooldown}s)：${cfg.activeSkill.desc}`, 17, '#7DD3FC', skillBox, 0, -26, 540, Label.HorizontalAlign.LEFT);
-    createLabel(`【大招·${cfg.ultimate.name}】(CD ${cfg.ultimate.cooldown}s)：${cfg.ultimate.desc}`, 17, '#FDE047', skillBox, 0, -94, 540, Label.HorizontalAlign.LEFT);
-
-    const needTier = needsTierBreakthrough(hs);
-    const upLabel = needTier
-      ? `进阶 (${getTierBreakCost(hs.tier).tierToken}将符)`
-      : `升级 (${formatNum(getHeroLevelUpCost(hs.level).coin)}铜)`;
-
-    createButton(upLabel, 260, 62, needTier ? '#16A34A' : '#0284C7', '#7DD3FC', box, -145, -162, () => {
-      this.handleUpgradeAction(heroId, false);
-    }, 20);
-
-    const starCost = getStarUpShardCost(hs.stars);
-    const soulNow = this.store.resources.get(`soul_${heroId}`);
-    const starLabel = starCost === null ? '已满星' : `升星 (${soulNow}/${starCost}魂)`;
-    createButton(starLabel, 260, 62, '#B45309', '#FDE047', box, 145, -162, () => {
-      const res = this.store.starUpHero(heroId);
-      if (res.ok) {
-        AudioManager.inst.playSfx('sfx_victory', 0.75);
-        this.deps.onToast(res.message);
-        this.render();
-        return;
-      }
-      if (res.missingId && this.deps.modalQueue) {
-        this.deps.modalQueue.showResourceShortage({
-          resourceId: res.missingId,
-          currentAmount: res.currentAmount ?? 0,
-          requiredAmount: res.requiredAmount ?? 0,
-          maxClearedStage: this.store.data.maxClearedStage,
-          onRoute: (target) => this.deps.onRoute?.(target),
-        });
-      } else {
-        this.deps.onToast(res.message);
-      }
-      this.render();
-    }, 20);
-
-    createButton(
-      inTeam ? '移出上阵阵容' : '加入 5 人上阵阵容',
-      340,
-      64,
-      inTeam ? '#991B1B' : '#15803D',
-      inTeam ? '#FCA5A5' : '#86EFAC',
-      box,
-      0,
-      -252,
-      () => {
-        const res = this.store.toggleTeamHero(heroId);
-        this.deps.onToast(res.message);
-        this.render();
-      },
-      22,
-    );
-
-    createButton('✕', 50, 50, '#593320', '#D4A36A', box, 276, 294, () => {
-      this.selectedHeroId = null;
-      this.render();
-    }, 22);
   }
 
   destroy(): void {
