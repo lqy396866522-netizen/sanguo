@@ -17,6 +17,7 @@ import { BattleView } from './view/BattleView';
 import { GachaView } from './view/GachaView';
 import { HallView } from './view/HallView';
 import { HeroTeamView } from './view/HeroTeamView';
+import { ModalQueue } from './view/ModalQueue';
 import { createLabel, createNode, DESIGN_H, DESIGN_W, drawBox, showToast } from './view/UIKit';
 
 const { ccclass } = _decorator;
@@ -38,8 +39,13 @@ export class GameApp extends Component {
   private activeView: { destroy: () => void } | null = null;
   private battleNode: Node | null = null;
   private modalLayer!: Node;
+  private modalQueue!: ModalQueue;
   private unsubLifecycle: (() => void) | null = null;
   private visHandler: (() => void) | null = null;
+
+  public getModalQueue(): ModalQueue {
+    return this.modalQueue;
+  }
 
   protected onLoad(): void {
     view.setDesignResolutionSize(DESIGN_W, DESIGN_H, ResolutionPolicy.SHOW_ALL);
@@ -55,6 +61,7 @@ export class GameApp extends Component {
     this.navBar = createNode('BottomNav', DESIGN_W, 120, this.node, 0, -607);
     this.modalLayer = createNode('ModalLayer', DESIGN_W, DESIGN_H, this.node, 0, 0);
     this.toastLayer = createNode('ToastLayer', DESIGN_W, DESIGN_H, this.node, 0, 0);
+    this.modalQueue = new ModalQueue(this.modalLayer, this.toastLayer, this.store);
 
     this.bindAppLifecycle();
 

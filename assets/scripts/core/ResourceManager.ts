@@ -22,10 +22,13 @@ export function formatNum(val: number): string {
   const abs = Math.floor(Math.abs(val));
   if (abs < 10000) return `${sign}${abs}`;
   if (abs < 100_000_000) {
-    const str = (abs / 10000).toFixed(2).replace(/\.?0+$/, '');
+    // 向下截断保留最多 2 位小数，防止 99999999 进位成 10000万 或货币虚高误导
+    const truncated = Math.floor(abs / 100) / 100;
+    const str = truncated.toFixed(2).replace(/\.?0+$/, '');
     return `${sign}${str}万`;
   }
-  const str = (abs / 100_000_000).toFixed(2).replace(/\.?0+$/, '');
+  const truncated = Math.floor(abs / 1_000_000) / 100;
+  const str = truncated.toFixed(2).replace(/\.?0+$/, '');
   return `${sign}${str}亿`;
 }
 

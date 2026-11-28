@@ -61,13 +61,14 @@ test('M0-02 T-01: 多货币原子扣费（刚好够成功 / 差 1 点全部不�
   assert.equal(rm.get('faction_soul_immortal'), 10);
 });
 
-test('M0-02 T-02: 全局数字格式化 formatNum 全边界校验', () => {
+test('M0-02 T-02: 全局数字格式化 formatNum 全边界校验（向下截断防虚高进位）', () => {
   assert.equal(formatNum(0), '0');
   assert.equal(formatNum(9999), '9999');
   assert.equal(formatNum(10000), '1万');
   assert.equal(formatNum(12345), '1.23万');
-  assert.equal(formatNum(236480), '23.65万');
-  assert.equal(formatNum(99999999), '10000万');
+  assert.equal(formatNum(236480), '23.64万');
+  assert.equal(formatNum(99995), '9.99万');
+  assert.equal(formatNum(99999999), '9999.99万');
   assert.equal(formatNum(100000000), '1亿');
   assert.equal(formatNum(884330000), '8.84亿');
   assert.equal(formatNum(Number.NaN), '0');
