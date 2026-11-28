@@ -62,7 +62,7 @@
 |---|---|---|---|---|---|
 | 04 | 门客列表双视图与升级/进阶系统 | [04_hero_list_and_upgrade.md](file:///h:/sanguo_tafang/docs/features/04_hero_list_and_upgrade.md) | 🟢 已验收推送 | 02, 03 | `feat(m1-04)` |
 | 05 | 门客详情、三魂升星、技能点分配与批量升星 | [05_hero_detail_and_star.md](file:///h:/sanguo_tafang/docs/features/05_hero_detail_and_star.md) | 🟢 已验收推送 | 04 | `feat(m1-05)` |
-| 06 | 布阵、拖拽换位、预设方案与阵容推荐 | [06_formation_presets.md](file:///h:/sanguo_tafang/docs/features/06_formation_presets.md) | 🔧 需改造 | 04 | `feat(m1-06)` |
+| 06 | 布阵、拖拽换位、预设方案与阵容推荐 | [06_formation_presets.md](file:///h:/sanguo_tafang/docs/features/06_formation_presets.md) | 🟢 已验收推送 | 04 | `feat(m1-06)` |
 | 07 | 招贤系统（4 阵营池/天命定向/招贤印商店/魂合成） | [07_gacha_system.md](file:///h:/sanguo_tafang/docs/features/07_gacha_system.md) | 🔧 需改造 | 02, 03, 05 | `feat(m1-07)` |
 | 08 | 主线页改造（章节进度/宝箱/引导任务条/战前检查/扫荡） | [08_main_stage_and_sweep.md](file:///h:/sanguo_tafang/docs/features/08_main_stage_and_sweep.md) | 🔧 需改造 | 06 | `feat(m1-08)` |
 | 09 | 战斗结算、星级评价、失败诊断与广告复活 | [09_battle_result_and_revive.md](file:///h:/sanguo_tafang/docs/features/09_battle_result_and_revive.md) | 🔧 需改造 | 08 | `feat(m1-09)` |
@@ -154,7 +154,7 @@ flowchart LR
 | 03 | `03_reddot_system.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m0-03)` | 2026-11-28 |
 | 04 | `04_hero_list_and_upgrade.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m1-04)` | 2026-11-28 |
 | 05 | `05_hero_detail_and_star.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m1-05)` | 2026-11-29 |
-| 06 | `06_formation_presets.md` | ⬜ 待开发 | — | — | — |
+| 06 | `06_formation_presets.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m1-06)` | 2026-11-29 |
 | 07 | `07_gacha_system.md` | ⬜ 待开发 | — | — | — |
 | 08 | `08_main_stage_and_sweep.md` | ⬜ 待开发 | — | — | — |
 | 09 | `09_battle_result_and_revive.md` | ⬜ 待开发 | — | — | — |

@@ -1,6 +1,7 @@
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { evaluateTeamBonds } from '../core/meta/BondSystem.ts';
+import { computeBestLineup } from '../core/meta/FormationAdvisor.ts';
 import { performGacha } from '../core/meta/GachaSystem.ts';
 import {
   calcHeroAtk,
@@ -321,12 +322,116 @@ export class PlayerStore {
     return { ok: true, message: `已上阵 ${HERO_MAP[heroId]?.name ?? heroId}` };
   }
 
-  /** 一键推荐最强 5 人编队 */
-  autoFillBestTeam(): void {
-    const owned = Object.values(this.state.heroes);
-    owned.sort((a, b) => calcHeroAtk(b) - calcHeroAtk(a));
-    this.state.team = owned.slice(0, 5).map((h) => h.id);
+  /** 确保 3 套预设方案数据结构存在 */
+  private ensureLineupPresets(): void {
+    if (!this.state.lineups) {
+      this.state.lineups = {
+        current: 0,
+        presets: [
+          { name: '方案一', heroIds: [...this.state.team] },
+          { name: '方案二', heroIds: [...this.state.team] },
+          { name: '方案三', heroIds: [...this.state.team] },
+        ],
+      };
+    }
+    while (this.state.lineups.presets.length < 3) {
+      const idx = this.state.lineups.presets.length;
+      this.state.lineups.presets.push({ name: `方案${['一', '二', '三'][idx] ?? idx + 1}`, heroIds: [] });
+    }
+  }
+
+  getCurrentPresetIndex(): number {
+    this.ensureLineupPresets();
+    return this.state.lineups!.current;
+  }
+
+  getLineupPresets(): Array<{ name: string; heroIds: string[]; unlocked: boolean }> {
+    this.ensureLineupPresets();
+    const unlockedBC = (this.state.maxClearedStage ?? 0) >= 3;
+    return this.state.lineups!.presets.map((p, idx) => ({
+      name: p.name,
+      heroIds: [...p.heroIds],
+      unlocked: idx === 0 || unlockedBC,
+    }));
+  }
+
+  /** 切换预设方案 A(0) / B(1) / C(2)，B/C 需通关 1-3 解锁 */
+  switchPreset(index: number): { ok: boolean; message: string } {
+    this.ensureLineupPresets();
+    if (index < 0 || index >= 3) return { ok: false, message: '无效的布阵方案' };
+    if (index > 0 && (this.state.maxClearedStage ?? 0) < 3) {
+      return { ok: false, message: '通关 1-3 后解锁更多布阵方案' };
+    }
+    const lineups = this.state.lineups!;
+    // 先保存当前方案
+    lineups.presets[lineups.current].heroIds = [...this.state.team];
+    lineups.current = index;
+    const nextHeroIds = lineups.presets[index].heroIds.filter((id) => Boolean(this.state.heroes[id]));
+    this.state.team = nextHeroIds.length > 0 ? [...nextHeroIds] : [...this.state.team];
+    lineups.presets[index].heroIds = [...this.state.team];
     this.persist(false);
+    return { ok: true, message: `已切换至【${lineups.presets[index].name}】` };
+  }
+
+  /** 重命名预设方案（限 1~4 字） */
+  renamePreset(index: number, rawName: string): { ok: boolean; message: string } {
+    this.ensureLineupPresets();
+    if (index < 0 || index >= 3) return { ok: false, message: '无效方案' };
+    const name = rawName.trim();
+    if (name.length < 1 || name.length > 4) {
+      return { ok: false, message: '方案名称需为 1~4 个字' };
+    }
+    this.state.lineups!.presets[index].name = name;
+    this.persist(false);
+    return { ok: true, message: `方案已更名为【${name}】` };
+  }
+
+  /** 直接设置当前方案槽位（严格去重、校验已拥有、最多 5 人） */
+  setLineupSlots(heroIds: string[]): { ok: boolean; message: string } {
+    this.ensureLineupPresets();
+    const dedup: string[] = [];
+    const seen = new Set<string>();
+    for (const id of heroIds) {
+      if (!id || seen.has(id) || !this.state.heroes[id]) continue;
+      seen.add(id);
+      dedup.push(id);
+      if (dedup.length >= 5) break;
+    }
+    if (dedup.length === 0) {
+      return { ok: false, message: '至少上阵 1 名门客' };
+    }
+    this.state.team = dedup;
+    this.state.lineups!.presets[this.state.lineups!.current].heroIds = [...dedup];
+    this.persist(false);
+    return { ok: true, message: '布阵已保存' };
+  }
+
+  /** 拖拽互换两个槽位的英雄位置（支持拖到空槽移动） */
+  swapLineupSlots(idxA: number, idxB: number): boolean {
+    if (idxA === idxB || idxA < 0 || idxB < 0 || idxA >= 5 || idxB >= 5) return false;
+    const slots: string[] = [0, 1, 2, 3, 4].map((i) => this.state.team[i] ?? '');
+    if (!slots[idxA] && !slots[idxB]) return false;
+    const tmp = slots[idxA];
+    slots[idxA] = slots[idxB];
+    slots[idxB] = tmp;
+    const compacted = slots.filter(Boolean);
+    if (compacted.length === 0) return false;
+    this.state.team = compacted;
+    this.ensureLineupPresets();
+    this.state.lineups!.presets[this.state.lineups!.current].heroIds = [...compacted];
+    this.persist(false);
+    return true;
+  }
+
+  /** 一键推荐最强 5 人编队（升级为 V1 组合评分 + 羁绊 + 定位覆盖 + 射程居中排位） */
+  autoFillBestTeam(): void {
+    const best = computeBestLineup(this.state);
+    if (best.length > 0) {
+      this.state.team = best;
+      this.ensureLineupPresets();
+      this.state.lineups!.presets[this.state.lineups!.current].heroIds = [...best];
+      this.persist(false);
+    }
   }
 
   /** 英雄升级或进阶突破（V1 原子扣费：铜钱+粮草 / 铜钱+将符） */

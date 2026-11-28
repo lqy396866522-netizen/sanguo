@@ -38,6 +38,7 @@ export interface HeroTeamViewDeps {
   modalQueue?: ModalQueue;
   redDot?: RedDotSystem;
   onRoute?: (target: RouteTarget) => void;
+  onOpenFormation?: () => void;
 }
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -227,7 +228,10 @@ export class HeroTeamView {
         label: '布阵',
         short: '阵',
         color: '#38BDF8',
-        onClick: () => this.deps.onToast('独立布阵页将在 M1-06 开放，当前可点英雄卡片上下阵'),
+        onClick: () => {
+          if (this.deps.onOpenFormation) this.deps.onOpenFormation();
+          else this.deps.onToast('请在主城或门客页打开布阵');
+        },
       },
       {
         key: 'tool_batch_star',

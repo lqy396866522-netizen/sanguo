@@ -16,6 +16,7 @@ import { ButtonFX } from './fx';
 import { ArtAssetManager } from './view/ArtAssetManager';
 import { AudioManager } from './view/AudioManager';
 import { BattleView } from './view/BattleView';
+import { FormationView } from './view/FormationView';
 import { GachaView } from './view/GachaView';
 import { HallView } from './view/HallView';
 import { HeroTeamView } from './view/HeroTeamView';
@@ -40,6 +41,7 @@ export class GameApp extends Component {
 
   private activeTab: MainTab = 'hall';
   private activeView: { destroy: () => void } | null = null;
+  private formationView: FormationView | null = null;
   private battleNode: Node | null = null;
   private modalLayer!: Node;
   private modalQueue!: ModalQueue;
@@ -310,7 +312,7 @@ export class GameApp extends Component {
     if (tab === 'hall') {
       this.activeView = new HallView(this.pageLayer, this.store, {
         onStartBattle: (stageId) => this.enterBattle(stageId),
-        onOpenTeam: () => this.switchTab('team'),
+        onOpenTeam: () => this.openFormation(),
         onToast: toast,
       });
     } else if (tab === 'team') {
@@ -318,6 +320,7 @@ export class GameApp extends Component {
         onToast: toast,
         modalQueue: this.modalQueue,
         redDot: this.redDot,
+        onOpenFormation: () => this.openFormation(),
         onRoute: (target) => {
           if (target === 'gacha' || target === 'gacha_shop') this.switchTab('gacha');
           else if (target === 'hall_idle' || target === 'hall_stage' || target === 'hall_sweep') this.switchTab('hall');
@@ -327,6 +330,30 @@ export class GameApp extends Component {
     } else if (tab === 'gacha') {
       this.activeView = new GachaView(this.pageLayer, this.store, toast);
     }
+  }
+
+  private openFormation(): void {
+    if (this.battleNode) return;
+    this.formationView?.destroy();
+    const toast = (msg: string) => showToast(this.toastLayer, msg);
+    this.formationView = new FormationView(this.modalLayer, this.store, {
+      onToast: toast,
+      modalQueue: this.modalQueue,
+      onGoGacha: () => {
+        this.formationView?.destroy();
+        this.formationView = null;
+        this.switchTab('gacha');
+      },
+      onClose: () => {
+        this.formationView?.destroy();
+        this.formationView = null;
+        if (this.activeTab === 'hall' && this.activeView) {
+          (this.activeView as HallView).render();
+        } else if (this.activeTab === 'team' && this.activeView) {
+          (this.activeView as HeroTeamView).render();
+        }
+      },
+    });
   }
 
   private enterBattle(stageId: number): void {
