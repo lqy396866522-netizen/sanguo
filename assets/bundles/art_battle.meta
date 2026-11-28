@@ -2,13 +2,13 @@
   "ver": "1.2.0",
   "importer": "directory",
   "imported": true,
-  "uuid": "4eaa51e3-8068-4509-86a6-45089a099e1f",
+  "uuid": "331b0b2a-4375-41a4-b45d-61eca20926d3",
   "files": [],
   "subMetas": {},
   "userData": {
     "isBundle": true,
     "bundleConfigID": "subpackage",
     "bundleName": "art_battle",
-    "priority": 6
+    "priority": 5
   }
 }

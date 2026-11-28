@@ -1,322 +1,368 @@
-// 纯 TypeScript 核心类型定义（严格零 cc 依赖，兼容 Node 22 strip-types 与 Cocos Creator 3.8.7）
+// ============================================================
+// V2 核心类型定义（纯 TS，零引擎依赖）
+// ============================================================
 
-export type DistanceDim = 'melee' | 'ranged' | 'magic';
-export type ElementDim = 'physical' | 'fire' | 'lightning' | 'ice' | 'poison';
-export type SpaceDim = 'ground' | 'air';
-export type CampType = '蜀' | '魏' | '吴' | '群';
+export type FactionId = 'immortal' | 'demon' | 'general' | 'strategist';
+export type Rarity = 'R' | 'SR' | 'SSR';
 
-export interface HeroAffixConfig {
+/** V2 8 种清晰英雄定位 */
+export type HeroRole =
+  | 'main_dps'        // 主 C
+  | 'single_dps'      // 单体副 C
+  | 'aoe_dps'         // 群体副 C
+  | 'rapid_dps'       // 速射副 C
+  | 'burst_dps'       // 反应副 C（引爆）
+  | 'control'         // 控制
+  | 'buff_support'    // 增伤辅助
+  | 'shield_support'; // 护盾辅助
+
+export type RangeTier = 'short' | 'mid_short' | 'mid' | 'mid_long' | 'long' | 'ultra_long';
+export type CastVisualType = 'beam' | 'projectile' | 'aura';
+
+export type TraitColor = 'green' | 'blue' | 'red';
+export type SkillEffectKind =
+  | 'projectile'
+  | 'aoe_blast'
+  | 'beam'
+  | 'chain'
+  | 'rain'
+  | 'knockback_wave'
+  | 'buff_team'
+  | 'heal_wall'
+  | 'detonate_dot'
+  | 'dot_zone';
+
+/** V2 9 种通用状态（含城墙护盾与强制暴击） */
+export type StatusKind =
+  | 'burn'
+  | 'poison'
+  | 'vuln'
+  | 'armor_break'
+  | 'slow'
+  | 'freeze'
+  | 'stun'
+  | 'shield'
+  | 'force_crit';
+
+/** V2 4 大核心反应 */
+export type ReactionKind = 'poison_burst' | 'melt_shatter' | 'shatter_ice' | 'vuln_crit';
+
+export interface SkillSpec {
   id: string;
-  heroId: string;
   name: string;
   desc: string;
-  maxStack: number;
-  unlockHeroLevel: number; // 1, 5, 10, 15
-  prereqAffixIds?: string[];
-  isSuperWeapon?: boolean;
+  cooldown: number;
+  damageMult: number;        // 相对 ATK 的倍率（如 1.4 = 140%）
+  kind: SkillEffectKind;
+  count?: number;            // 弹道/跳跃/波次/剑数
+  pierce?: number;           // 穿透数量
+  radius?: number;           // AOE 半径
+  knockback?: number;        // 击退像素
+  status?: StatusKind;       // 附加状态
+  statusDuration?: number;   // 状态时长（秒）
+  statusValue?: number;      // 易伤/破甲/减速数值
+  statusStacks?: number;     // 单次叠加层数（默认 1）
+  dotZoneDuration?: number;  // 持续区域（如三昧真火 5s / 蚀骨漩涡 4s / 黄泉渡魂 5s）
+  buffAtkPct?: number;       // 全队加攻（女帝圣旨）
+  buffDuration?: number;
+  forceCritDuration?: number;// 关羽大招 3s 必暴击
+  cdReducePct?: number;      // 女帝大招全队减 CD 25%
+  healWallPct?: number;      // 城墙回复比例
+  shieldWallPct?: number;    // 城墙护盾比例
+  executeThreshold?: number; // 斩杀血线
+  executeMult?: number;      // 斩杀终伤倍率
+  instaKillGruntBelow?: number; // 残血直接秒杀普通怪（如项羽/白起 <20%）
+  centerBonusMult?: number;  // 中心额外倍率（如大圣法天象地中心 ×1.3）
+  armorBreakBonusMult?: number; // 对破甲目标倍率（二郎天眼 ×1.2）
+  bossBonusPct?: number;     // 对精英/Boss 额外终伤
+  prioritizeBoss?: boolean;
+  colorHex: string;
+  sfx?: string;
 }
 
 export interface HeroConfig {
   id: string;
   name: string;
   title: string;
-  camp: CampType;
-  roleLabel: string;
+  faction: FactionId;
+  rarity: Rarity;
+  role: HeroRole;
+  rangeTier: RangeTier;
   range: number;
-  rangeLabel: '短' | '短中' | '中短' | '中' | '长' | '超长';
-  attackInterval: number; // 秒
-  canHitAir: boolean;
-  dimDistance: DistanceDim;
-  dimElement: ElementDim;
-  baseMultiplier: number;
-  skillName: string;
-  skillDesc: string;
-  unlockType: 'INIT' | 'LORD_LEVEL' | 'STAGE_CLEAR' | 'SHARDS';
-  unlockParam: number; // 等级 / 关卡ID / 所需将魂数
+  castVisual: CastVisualType;
   colorHex: string;
-  affixes: HeroAffixConfig[];
+  baseAtk: number;
+  atkGrowth: number;
+  critRate: number;
+  critDmg: number;
+  attackInterval: number;
+  passiveName: string;
+  passiveDesc: string;
+  basicAttack: SkillSpec;
+  activeSkill: SkillSpec;
+  ultimate: SkillSpec;
 }
 
-export interface LordSkillConfig {
+/** 词条效果（支持 48 张英雄专属 3 级线 + 5 张通用兜底词条） */
+export interface TraitConfig {
   id: string;
   name: string;
   desc: string;
-  maxLevel: number;
-  tag: string;
+  levelDescs: [string, string, string]; // Lv1 / Lv2 / Lv3 精准描述
+  color: TraitColor;
+  maxStacks: number;
+  heroId?: string;           // 绑定特定英雄（48张专属词条）
+  isGeneric?: boolean;       // 5 张通用兜底词条
+  weight: number;
 }
 
-export interface MonsterConfig {
-  id: string;
+export interface TraitOffer {
+  trait: TraitConfig;
+  currentStacks: number;     // 当前等级（0~2），选中后变为 currentStacks + 1
+  recommended: boolean;
+  recommendReason?: string;
+}
+
+export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'ranged' | 'elite' | 'boss';
+
+export interface EnemyTemplate {
+  kind: EnemyKind;
   name: string;
-  space: SpaceDim;
-  speed: number; // px/s
-  baseHp: number;
-  wallDmg: number;
+  hpMult: number;
+  atkMult: number;
+  def: number;
+  speed: number;
+  attackRange: number;
+  attackInterval: number;
   exp: number;
   radius: number;
-  isBoss?: boolean;
-  isRangedSiege?: boolean;
-  siegeStopY?: number;
-  healerInterval?: number;
-  healPctPerSec?: number;  // 军医每秒回血比例（如 0.03）
-  healRadius?: number;     // 军医回血半径（如 150）
-  explodeOnDeath?: boolean;
-  roleType?: 'normal' | 'rabble' | 'shield' | 'cavalry' | 'medic' | 'elite' | 'boss';
-  wallLeakPct?: number;    // 漏怪扣除城墙最大血量比例
-  dropChest?: boolean;     // 击杀掉落宝箱（额外三选一）
-  resistMelee: number;     // -1 ~ 0.9
-  resistRanged: number;
-  resistMagic: number;
-  resistPhysical: number;
-  resistFire: number;
-  resistLightning: number;
-  resistIce: number;
-  resistPoison: number;
-  weakElement?: ElementDim;
-  weakDistance?: DistanceDim;
   colorHex: string;
-  bossMechanic?: string;
 }
 
-export interface Vec2Point {
-  x: number;
-  y: number;
-}
-
-export interface SlotPos {
-  id: number;
-  x: number;
-  y: number;
-  tag: 'front' | 'mid' | 'back';
-  slotType?: 'normal' | 'highland' | 'gate' | 'support';
-}
-
-export interface WaveConfig {
-  waveIndex: number;
-  delay: number; // 本波开始时间（秒）
-  monsterId: string;
+export interface WaveSpawnGroup {
+  kind: EnemyKind;
   count: number;
   interval: number;
-  pathIndex: number;
-  isBoss?: boolean;
-  hpScale?: number;
+  delay: number;
 }
 
 export interface StageConfig {
-  stageId: number;
+  id: number;
   name: string;
-  desc: string;
-  costStamina: number;
-  paths: Vec2Point[][];
-  slots: SlotPos[];
-  waves: WaveConfig[];
-  bossId: string;
-  bossHint: string;
-  bgTheme: string;
-  mapTheme?: string;
+  chapter: number;
+  recommendedPower: number;
+  baseEnemyHp: number;
+  baseEnemyAtk: number;
+  waves: WaveSpawnGroup[][];
+  rewardGold: number;
+  rewardExpPill: number;
+  rewardStone: number;
+  rewardGem: number;
 }
 
-export type EquipSlotType = 1 | 2 | 3 | 4 | 5 | 6; // 1玉佩 2扳指 3战甲 4战裙 5战靴 6护腕
+// ============================================================
+// 局外存档与 V2 阵营羁绊类型
+// ============================================================
 
-export interface EquipAffix {
-  type: 'atk_pct' | 'hp_pct' | 'crit_rate' | 'crit_dmg' | 'elem_pct';
-  value: number;
-}
-
-export interface EquipSlotData {
-  slotType: EquipSlotType;
-  slotLevel: number; // 槽位强化等级，无损继承
-  equipTier: number; // 1~6阶（0表示未穿戴）
-  equipQuality: number; // 1白~6红（0表示未穿戴）
-  affixes: EquipAffix[];
-  equippedUid?: string | null; // 当前穿戴的装备实例UID
-}
-
-export interface EquipItem {
-  uid: string;
-  slotType: EquipSlotType;
-  tier: number;     // 1~6阶
-  quality: number;  // 1白 2绿 3蓝 4紫 5橙 6红
-  affixes: EquipAffix[];
-  locked?: boolean;
-}
-
-export type GemAffixType =
-  | 'start_rogue_choice' // 开局直接1次三选一
-  | 'lord_multishot'     // 全军连击/主公命令+1
-  | 'lord_pierce'        // 全体穿透+1
-  | 'wall_immune_hits'   // 城防开局免疫前N次伤害
-  | 'atk_flat'           // 全军基础攻击+
-  | 'crit_rate'          // 暴击率+%
-  | 'crit_dmg'           // 暴击伤害+%
-  | 'fire_dmg_pct'       // 火攻伤害+%
-  | 'boss_dmg_pct'       // 对Boss伤害+%
-  | 'hero_dmg_pct'       // 全体武将伤害+%
-  | 'hero_atk_speed'     // 全体武将攻速+%
-  | 'wall_thorns'        // 城防反伤+%
-  | 'melee_dmg_pct'      // 近战武将伤害+%
-  | 'ranged_dmg_pct';    // 远程武将伤害+%
-
-export interface TalismanSaveData {
+export interface HeroSaveState {
   id: string;
-  unlocked: boolean;
-  level: number; // 1~5
-}
-
-export interface GemItem {
-  uid: string;
-  slotType: EquipSlotType;
-  quality: number; // 1白 2绿 3蓝 4紫 5橙 6红
-  affixType: GemAffixType;
-  affixValue: number;
-  schemeMask: number; // bit 0/1/2 对应方案1/2/3是否镶嵌
-  holeIndex: number; // 0~4 或 -1
-  locked: boolean;
-}
-
-export interface HeroSaveData {
-  heroId: string;
-  unlocked: boolean;
   level: number;
+  tier: number;
+  stars: number;
   shards: number;
 }
 
-export interface StageProgress {
-  stageId: number;
-  bestStars: number; // 0~3
-  claimedMask: number; // bit 0/1/2 对应1/2/3星宝箱
-}
-
-export interface PlayerProfile {
-  schemaVersion: number;
-  nickname: string;
-  level: number;
-  exp: number;
+export interface PlayerSaveData {
+  version: number;
   gold: number;
-  diamond: number;
-  stamina: number;
-  maxStamina: number;
-  forgeStone: number;
-  refineStone: number;
-  activeScheme: number; // 0, 1, 2 -> 方案1/2/3
+  gem: number;
+  expPill: number;
+  stone: number;
+  wallLevel: number;
   maxClearedStage: number;
-  equipSlots: Record<number, EquipSlotData>;
-  equipBag?: EquipItem[];
-  gems: GemItem[];
-  heroes: Record<string, HeroSaveData>;
-  stageProgress: Record<number, StageProgress>;
-  // v3 二期字段
-  challengeProgress: Record<number, { bestStars: number }>;
-  patrol: PatrolState;
-  baseTech: Record<string, number>;
-  talents: Record<string, number>;
-  weaponId: string;
-  ownedWeapons: string[];
-  talismans?: Record<string, TalismanSaveData>;
-  equippedTalismans?: string[];
-  adDaily: { day: string; counts: Record<string, number> };
-  lastStaminaAt?: number;
-  shopDaily?: { day: string; counts: Record<string, number> };
-  checksum?: string;
+  currentStage: number;
+  heroes: Record<string, HeroSaveState>;
+  team: string[];
+  pitySrCount: number;
+  pitySsrCount: number;
+  totalPulls: number;
+  lastIdleClaimMs: number;
+  claimedMilestones: number[];
 }
 
-export interface PatrolState {
-  lastClaimAt: number; // 毫秒时间戳
-  quickDay: string;
-  quickUsed: number;
+export interface BondActivation {
+  faction: FactionId;
+  count: number;
+  tier: 2 | 3 | 4;
+  label: string;
+  effectDesc: string;
 }
 
-// 客户端提交给服务端回放校验的战报
-export interface BattleReport {
-  stageId: number;
-  challenge: boolean;
-  seed: number;
-  ops: unknown[];
-  stars: number;
-  kills: number;
-  wallHp: number;
-  ticks: number;
-  // 结算界面看广告领取了双倍资源
-  doubled?: boolean;
+/** V2 4 阵营独立羁绊汇总 */
+export interface TeamBondSummary {
+  counts: Record<FactionId, number>;
+  activations: BondActivation[];
+  // 仙神 2/3/4
+  immortalUltCdReduce: number;      // 0.08
+  immortalSkillCdReduce: number;    // 0.15
+  immortalUltAtkSpeedBuff: number;  // 0.20 (大招后 3s)
+  // 妖灵 2/3/4
+  demonDotDurationPct: number;      // 0.30
+  demonDotDmgPct: number;           // 0.30
+  demonDeathExplodeMult: number;    // 0.80
+  // 名将 2/3/4
+  generalCritRate: number;          // 0.10
+  generalCritDmg: number;           // 0.30
+  generalLowHpDmgPct: number;       // 0.40 (<30%)
+  // 奇谋 2/3/4
+  strategistRadiusPct: number;      // 0.15
+  strategistControlBoost: number;   // 0.20
+  strategistControlDurBonus: number;// 1.0s
+  strategistActiveReduceUlt: boolean; // 每4次主动技，下次大招CD-3s
 }
 
-export interface RogueCard {
-  uid: string;
-  type: 'NEW_HERO' | 'LORD_SKILL' | 'HERO_AFFIX' | 'LORD_CMD' | 'HERO_EVO';
-  title: string;
-  desc: string;
-  heroId?: string;
-  affixId?: string;
-  lordSkillId?: string;
-  cmdId?: string;
-  evoName?: string;
-  bondHint?: string; // 如 "五虎上将 2/4→3/4"
-  tags: string[]; // ['新', '可对空', '近战', '进化', '军令']
-  isSuperWeapon?: boolean;
-  rarity?: 'white' | 'blue' | 'purple' | 'gold';
+export interface GachaPullItem {
+  heroId: string;
+  rarity: Rarity;
+  isNew: boolean;
+  shardsGained: number;
 }
 
-export interface DamageResult {
-  damage: number;
-  isCrit: boolean;
-  isSuperCrit?: boolean;
-  tag: 'normal' | 'immune_air' | 'resist' | 'weak' | 'crit';
-}
+// ============================================================
+// 战斗运行时与事件类型
+// ============================================================
 
-export interface BattleVfxEvent {
-  type:
-    | 'bullet'
-    | 'pierce_lance'
-    | 'slash_arc'
-    | 'fire_zone'
-    | 'lightning_chain'
-    | 'wind_push'
-    | 'ice_nova'
-    | 'blade_wave'
-    | 'halberd_smash'
-    | 'charm_ring'
-    | 'heal_wall'
-    | 'wooden_ox_boom'
-    | 'poison_swamp'
-    | 'hit_spark'
-    | 'ice_arrows'
-    | 'cmd_arrow'
-    | 'cmd_fire'
-    | 'cmd_drum'
-    | 'cmd_rally'
-    | 'cmd_log'
-    | 'musou_slash'
-    | 'hero_evolve';
+export interface HeroRuntime {
+  slotIndex: number;
+  config: HeroConfig;
+  save: HeroSaveState;
   x: number;
   y: number;
-  tx?: number;
-  ty?: number;
-  radius?: number;
-  color: string;
-  duration: number;
-  points?: Vec2Point[];
+  baseAtk: number;
+  finalAtk: number;
+  critRate: number;
+  critDmg: number;
+  attackTimer: number;
+  skillTimer: number;
+  ultTimer: number;
+  skillCooldownMax: number;
+  ultCooldownMax: number;
+  ultReady: boolean;         // 手动模式下大招就绪高亮标志
+  totalDamage: number;
+  ultCastCount: number;
+
+  // V2 英雄专属被动动态状态
+  wukongBasicBuffTimer: number;   // 棍扫千军后 4s 普攻+35%
+  guanyuCritStacks: number;       // 义薄云天暴击叠层（最多3层，4s）
+  guanyuCritTimer: number;
+  guanyuForceCritTimer: number;   // 武圣降临 3s 必暴击
+  baiqiKillSpeedTimer: number;    // 杀神击杀精英/Boss后 3s 攻速+40%
+  mulanHitCounter: number;        // 巾帼不让连续命中计数
+  libaiDrunkCycle: number;        // 醉里挑灯 5s 周期计时
+  libaiDrunkTimer: number;        // 微醺 2s 期间暴击率+25%
 }
 
-export interface FloatTextEvent {
+export interface StatusInstance {
+  remaining: number;
+  value: number;
+  stacks: number;
+  tickTimer?: number;
+  sourceAtk?: number;
+  sourceHeroSlot?: number;
+}
+
+export interface EnemyRuntime {
+  uid: number;
+  kind: EnemyKind;
+  name: string;
   x: number;
   y: number;
-  text: string;
-  color: string;
-  scale: number;
-  targetUid?: number;
-  amount?: number;
-  kind?: 'normal' | 'crit' | 'superCrit' | 'heal' | 'warn';
-}
-
-export interface BattleReward {
-  gold: number;
-  diamond: number;
-  forgeStone: number;
-  refineStone: number;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  attackRange: number;
+  attackInterval: number;
+  attackTimer: number;
   exp: number;
-  shardHeroId?: string;
-  shardCount: number;
-  newGem?: GemItem;
-  newEquipTier?: number;
-  newEquips?: EquipItem[];
+  radius: number;
+  colorHex: string;
+  statuses: Partial<Record<StatusKind, StatusInstance>>;
+  freezeImmuneUntil: number;     // 同一目标 5s 内只能冻一次
+  stunImmuneUntil: number;       // 同一目标 4s 内只能晕一次
+  meltCooldownUntil: number;     // 冰火碎裂同一目标 3s 内一次
+}
+
+export interface ProjectileRuntime {
+  uid: number;
+  heroId: string;
+  slotIndex: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  speed: number;
+  damageMult: number;
+  isUlt: boolean;
+  isBasic: boolean;
+  pierceLeft: number;
+  hitEnemyIds: Set<number>;
+  radius: number;
+  colorHex: string;
+  spec: SkillSpec;
+  forceCrit?: boolean;
+  life: number;
+}
+
+export interface DotZoneRuntime {
+  uid: number;
+  heroId: string;
+  slotIndex: number;
+  x: number;
+  y: number;
+  radius: number;
+  remaining: number;
+  tickTimer: number;
+  spec: SkillSpec;
+  isUlt: boolean;
+}
+
+export type BattleStatus = 'running' | 'choosing_trait' | 'victory' | 'defeat';
+
+export type BattleEvent =
+  | { type: 'damage'; x: number; y: number; amount: number; isCrit: boolean; isUlt: boolean; heroId: string; enemyUid: number }
+  | { type: 'reaction'; kind: ReactionKind; x: number; y: number; damage: number; label: string; colorHex: string }
+  | { type: 'hero_attack'; heroId: string; slotIndex: number }
+  | {
+      type: 'skill_cast';
+      heroId: string;
+      slotIndex: number;
+      skillName: string;
+      isUlt: boolean;
+      kind: SkillEffectKind;
+      castVisual: CastVisualType;
+      x: number;
+      y: number;
+      targetX: number;
+      targetY: number;
+      radius: number;
+      colorHex: string;
+      sfx?: string;
+    }
+  | { type: 'enemy_kill'; x: number; y: number; exp: number; kind: EnemyKind }
+  | { type: 'wall_hit'; damage: number; wallHp: number; wallMaxHp: number; absorbed: number }
+  | { type: 'wall_heal'; amount: number; shield: number }
+  | { type: 'level_up'; level: number; offers: TraitOffer[] }
+  | { type: 'wave_start'; wave: number; totalWaves: number; hasBoss: boolean }
+  | { type: 'battle_end'; victory: boolean };
+
+export interface DpsEntry {
+  heroId: string;
+  name: string;
+  faction: FactionId;
+  role: HeroRole;
+  level: number;
+  damage: number;
+  share: number;
 }

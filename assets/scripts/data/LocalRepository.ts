@@ -1,74 +1,69 @@
-import type { PlayerProfile } from '../core/types.ts';
-import type { IDataRepository } from './IDataRepository.ts';
+import type { PlayerSaveData } from '../core/types.ts';
+import type { IRepository } from './IRepository.ts';
 
-const SAVE_KEY = 'sanguo_tafang_save_v1';
+const STORAGE_KEY = 'huaxia_myth_td_save_v1';
 
-declare const wx: any;
+interface WxMiniGameStorage {
+  getStorageSync(key: string): string;
+  setStorageSync(key: string, value: string): void;
+  removeStorageSync(key: string): void;
+}
 
-export class LocalRepository implements IDataRepository {
+function getWx(): WxMiniGameStorage | null {
+  const g = globalThis as unknown as { wx?: WxMiniGameStorage };
+  if (g.wx && typeof g.wx.getStorageSync === 'function') return g.wx;
+  return null;
+}
+
+export class LocalRepository implements IRepository {
   private memFallback: string | null = null;
 
-  public loadProfile(): PlayerProfile | null {
+  load(): PlayerSaveData | null {
     try {
+      const wx = getWx();
       let raw: string | null = null;
-      if (typeof wx !== 'undefined' && wx.getStorageSync) {
-        const val = wx.getStorageSync(SAVE_KEY);
-        raw = typeof val === 'string' && val.length > 0 ? val : null;
+      if (wx) {
+        raw = wx.getStorageSync(STORAGE_KEY) || null;
       } else if (typeof localStorage !== 'undefined') {
-        raw = localStorage.getItem(SAVE_KEY);
+        raw = localStorage.getItem(STORAGE_KEY);
       } else {
         raw = this.memFallback;
       }
       if (!raw) return null;
-      const parsed = JSON.parse(raw) as PlayerProfile;
-      if (!parsed || typeof parsed.level !== 'number' || !parsed.equipSlots) {
-        return null;
-      }
-      return parsed;
+      return JSON.parse(raw) as PlayerSaveData;
     } catch {
       return null;
     }
   }
 
-  public saveProfile(profile: PlayerProfile): void {
-    const copy: PlayerProfile = {
-      ...profile,
-      checksum: this.calcChecksum(profile),
-    };
-    const raw = JSON.stringify(copy);
+  save(data: PlayerSaveData): void {
     try {
-      if (typeof wx !== 'undefined' && wx.setStorageSync) {
-        wx.setStorageSync(SAVE_KEY, raw);
+      const raw = JSON.stringify(data);
+      const wx = getWx();
+      if (wx) {
+        wx.setStorageSync(STORAGE_KEY, raw);
       } else if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(SAVE_KEY, raw);
+        localStorage.setItem(STORAGE_KEY, raw);
       } else {
         this.memFallback = raw;
       }
     } catch {
-      this.memFallback = raw;
+      // 忽略极端隐私模式存储异常
     }
   }
 
-  public clearProfile(): void {
-    this.memFallback = null;
+  clear(): void {
     try {
-      if (typeof wx !== 'undefined' && wx.removeStorageSync) {
-        wx.removeStorageSync(SAVE_KEY);
+      const wx = getWx();
+      if (wx) {
+        wx.removeStorageSync(STORAGE_KEY);
       } else if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        this.memFallback = null;
       }
     } catch {
       // ignore
     }
-  }
-
-  private calcChecksum(p: PlayerProfile): string {
-    const str = `${p.level}|${p.gold}|${p.diamond}|${p.maxClearedStage}|${p.gems.length}`;
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return (h >>> 0).toString(16);
   }
 }

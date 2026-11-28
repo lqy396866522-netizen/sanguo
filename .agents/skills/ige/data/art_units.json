@@ -1,0 +1,168 @@
+{
+  "heroes": [
+    {
+      "id": "wukong",
+      "name": "齐天大圣",
+      "appearanceZh": "Q版孙悟空，红披风金锁子甲、凤翅紫金冠、肩扛金红如意金箍棒",
+      "idleZh": "扛棒微晃、披风轻扬、金箍闪烁",
+      "attackWindupZh": "举棒蓄金光",
+      "attackStrikeZh": "弧线猛砸金箍棒",
+      "skipIfExists": ["hero_wukong_idle_4x2_8f.png", "hero_wukong_attack_4x2_8f.png"]
+    },
+    {
+      "id": "taiyin",
+      "name": "太阴星君",
+      "appearanceZh": "Q版女仙太阴星君，月白淡蓝仙裙与飘带，身后悬浮银色弯月",
+      "idleZh": "仙裙轻浮、飘带慢舞、弯月冷光脉动",
+      "attackWindupZh": "掐诀广袖起手",
+      "attackStrikeZh": "挥洒甩出双道冰月刃"
+    },
+    {
+      "id": "nezha",
+      "name": "莲花哪吒",
+      "appearanceZh": "Q版哪吒，红肚兜战裙、脚踏风火轮、混天绫、手持火尖枪与乾坤圈",
+      "idleZh": "踏风火轮微浮、火焰跳动、枪尖微颤",
+      "attackWindupZh": "枪身燃火后拉",
+      "attackStrikeZh": "高速突刺或掷出乾坤圈"
+    },
+    {
+      "id": "erlangshen",
+      "name": "二郎真君",
+      "appearanceZh": "Q版二郎神，银白流光铠甲、蓝披风、眉心天眼、三尖两刃刀",
+      "idleZh": "持刀肃立、披风猎猎、天眼微亮",
+      "attackWindupZh": "横举三尖刀聚雷",
+      "attackStrikeZh": "劈出雷刃、天眼射光"
+    },
+    {
+      "id": "baigu",
+      "name": "白骨妖姬",
+      "appearanceZh": "Q版白骨妖姬，紫黑魅惑古装、银白长发、紫光巨型骨镰",
+      "idleZh": "轻晃骨镰、裙摆飘动、幽冥紫火环绕",
+      "attackWindupZh": "旋转挥镰蓄力",
+      "attackStrikeZh": "斜劈甩出双道紫骨矛"
+    },
+    {
+      "id": "daji",
+      "name": "九尾妲己",
+      "appearanceZh": "Q版妲己，粉红金纹华服、蓬松粉白九尾、手托灵珠",
+      "idleZh": "九尾波浪轻摇、灵珠掌心旋转",
+      "attackWindupZh": "狐尾泛粉光",
+      "attackStrikeZh": "轻推甩出魅惑灵球"
+    },
+    {
+      "id": "niumowang",
+      "name": "平天牛魔",
+      "appearanceZh": "Q版牛魔王，魁梧紫金重甲、巨大弯牛角、双手混铁巨斧",
+      "idleZh": "扛斧喘息、鼻息白气、巨斧微沉",
+      "attackWindupZh": "高举重斧蓄紫光",
+      "attackStrikeZh": "重劈砸地掀气浪"
+    },
+    {
+      "id": "panguan",
+      "name": "忘川判官",
+      "appearanceZh": "Q版判官，墨绿黑金官袍、左手生死簿、右手荧光绿判官笔",
+      "idleZh": "官袍微摆、书页微翻、笔尖滴幽绿墨光",
+      "attackWindupZh": "凌空疾书蓄墨",
+      "attackStrikeZh": "点出幽冥绿墨箭"
+    },
+    {
+      "id": "xiangyu",
+      "name": "西楚霸王",
+      "appearanceZh": "Q版项羽，黑金重甲、血红大披风、双翅头盔、天龙破城戟",
+      "idleZh": "戟顿地、红披风狂舞、赤电微闪",
+      "attackWindupZh": "双手后拉蓄赤雷",
+      "attackStrikeZh": "大开大合横扫戟芒"
+    },
+    {
+      "id": "guanyu",
+      "name": "武圣关羽",
+      "appearanceZh": "Q版关羽，翡翠绿战袍金甲、飘逸长须、青龙偃月刀",
+      "idleZh": "握刀肃立、绿袍微动、刀身泛青光",
+      "attackWindupZh": "双手轮转青龙刀蓄力",
+      "attackStrikeZh": "斜劈青色巨型月牙刀气"
+    },
+    {
+      "id": "baiqi",
+      "name": "战神白起",
+      "appearanceZh": "Q版白起，暗红修罗骨甲、玄黑战袍、暗红杀神重弓",
+      "idleZh": "侧身持弓警戒、肩甲红光微闪",
+      "attackWindupZh": "弯弓拉满血箭",
+      "attackStrikeZh": "瞬间放弦疾射"
+    },
+    {
+      "id": "mulan",
+      "name": "巾帼木兰",
+      "appearanceZh": "Q版花木兰，橙红飒爽轻甲、高马尾红发带、流线长弓",
+      "idleZh": "轻盈站姿呼吸、高马尾随风摆动",
+      "attackWindupZh": "极速拉弓",
+      "attackStrikeZh": "连射橙金羽箭"
+    },
+    {
+      "id": "zhuge",
+      "name": "卧龙诸葛",
+      "appearanceZh": "Q版诸葛亮，白蓝八卦鹤氅、纶巾、白羽扇、脚下八卦微光",
+      "idleZh": "轻摇羽扇、长袖微摆、青风缓转",
+      "attackWindupZh": "羽扇高举引雷",
+      "attackStrikeZh": "前挥扫出风刃电弧"
+    },
+    {
+      "id": "libai",
+      "name": "青莲诗仙",
+      "appearanceZh": "Q版李白，飘逸白青侠客长袍、腰悬酒葫芦、青莲细长剑",
+      "idleZh": "提剑微晃、酒葫芦轻摇、青莲花瓣飘落",
+      "attackWindupZh": "醉步转身蓄剑气",
+      "attackStrikeZh": "疾速连挥青白剑气"
+    },
+    {
+      "id": "wuzetian",
+      "name": "一代女帝",
+      "appearanceZh": "Q版武则天，黑金华丽帝袍、凤凰金冠、悬浮金色卷轴与凤羽",
+      "idleZh": "端庄悬浮微动、凤袍拖尾与金羽飘散",
+      "attackWindupZh": "展开金色圣旨",
+      "attackStrikeZh": "玉指前点洒出金羽光弹"
+    },
+    {
+      "id": "huatuo",
+      "name": "神医华佗",
+      "appearanceZh": "Q版华佗，青白素雅医袍、背负大药葫芦、发光翠绿金针",
+      "idleZh": "轻抚药葫芦、翠绿灵草光点环绕",
+      "attackWindupZh": "扬手积蓄治愈光",
+      "attackStrikeZh": "射出翠绿银针泛治愈波纹"
+    }
+  ],
+  "vfx": [
+    { "id": "wukong", "ultName": "法天象地", "storyboardZh": "前4帧金色祥云法阵凝聚；中4帧巨型发光金箍棒从天而降重砸；后4帧金色符文震荡波四散" },
+    { "id": "taiyin", "ultName": "太阴寂灭", "storyboardZh": "前4帧银蓝满月冰盘浮现；中4帧月华光束与巨型冰陨坠落绽放寒霜纹；后4帧冰晶星尘消散" },
+    { "id": "nezha", "ultName": "三昧真火", "storyboardZh": "前4帧火焰符文漩涡；中4帧金红燃烧火莲盛开爆发；后4帧火瓣火星螺旋消散", "skipIfExists": ["vfx_explosion_fire_4x3_12f.png"] },
+    { "id": "erlangshen", "ultName": "天眼开阖", "storyboardZh": "前4帧空中青金神圣天眼睁开；中4帧蓝白垂直天雷光柱贯通天地；后4帧地面电弧散去" },
+    { "id": "baigu", "ultName": "万骨枯荣", "storyboardZh": "前4帧幽冥紫红裂隙张开；中4帧密集紫光白骨长矛与冥焰交叉爆发；后4帧紫红鬼火飘散" },
+    { "id": "daji", "ultName": "九尾天狐", "storyboardZh": "前4帧粉紫狐火汇聚九尾虚影；中4帧发光九尾灵狐怒放粉红心火波；后4帧樱花瓣与魅惑星点消散" },
+    { "id": "niumowang", "ultName": "撼地狂潮", "storyboardZh": "前4帧暗紫重压符阵下沉；中4帧地面龟裂喷出紫金岩浆与狂暴震荡环；后4帧烟浪与紫电扩散" },
+    { "id": "panguan", "ultName": "黄泉渡魂", "storyboardZh": "前4帧翠绿水墨符印凌空书写；中4帧幽绿黄泉漩涡与鬼火冲天爆裂；后4帧墨绿毒雾光屑消散" },
+    { "id": "xiangyu", "ultName": "力拔山兮", "storyboardZh": "前4帧黑红霸气赤雷汇聚；中4帧巨型血红十字戟芒撕裂屏幕；后4帧赤雷余烬冲击环消散" },
+    { "id": "guanyu", "ultName": "武圣降临", "storyboardZh": "前4帧翡翠青光青龙盘旋虚影；中4帧巨大青龙偃月刀芒携青龙横斩；后4帧青色龙鳞光点散去" },
+    { "id": "baiqi", "ultName": "长平剑阵", "storyboardZh": "前4帧暗红血月剑阵展开；中4帧数十柄血红修罗杀剑垂直倾泻爆发；后4帧血煞剑气火花消散" },
+    { "id": "mulan", "ultName": "万箭齐发", "storyboardZh": "前4帧橙金凤凰翎羽阵凝聚；中4帧炽金流星箭雨密集轰击炸裂；后4帧金色星火尾迹消散" },
+    { "id": "zhuge", "ultName": "借东风·天雷", "storyboardZh": "前4帧青蓝巨大八卦阵旋转展开；中4帧青龙卷与数道蓝白九霄天雷劈落；后4帧八卦符文散去" },
+    { "id": "libai", "ultName": "侠客行", "storyboardZh": "前4帧水墨青莲绽放剑影闪烁；中4帧多道飘逸青白水墨剑光高速穿梭连斩；后4帧青莲花瓣散落" },
+    { "id": "wuzetian", "ultName": "凤临天下", "storyboardZh": "前4帧璀璨金光凤凰展翅升腾；中4帧金色圣旨神光普照与金羽风暴绽放；后4帧华丽金粉羽光飘散" },
+    { "id": "huatuo", "ultName": "五禽大阵", "storyboardZh": "前4帧翠绿太极灵草法阵亮起；中4帧柔和翠绿治愈光柱升起与青色护盾波纹荡开；后4帧绿叶光点上升消散" }
+  ],
+  "enemies": [
+    { "id": "grunt", "name": "妖兵", "visualZh": "持刀小妖或骷髅兵", "moveAnim": "向下压境行军走步", "attackAnim": "挥刀向下砍击城墙" },
+    { "id": "runner", "name": "疾风狼妖", "visualZh": "四足俯冲狼妖或蝠妖", "moveAnim": "快速向下俯冲奔跑", "attackAnim": "扑咬向下攻击" },
+    { "id": "tank", "name": "玄甲巨魔", "visualZh": "扛铁盾的重装巨妖，体型敦实", "moveAnim": "沉重向下行军", "attackAnim": "盾击重砸" },
+    { "id": "ranged", "name": "幽冥弓手", "visualZh": "紫色兜帽法妖弓手", "moveAnim": "向下飘移行军", "attackAnim": "停下拉弓向下射箭" },
+    { "id": "elite", "name": "妖将统领", "visualZh": "金黑铠甲大妖将，威压气场", "moveAnim": "威严向下行军", "attackAnim": "重武器向下劈砍" },
+    { "id": "boss", "name": "灭世妖王", "visualZh": "巨型多眼双角妖王头目", "moveAnim": "缓慢压迫向下移动", "attackAnim": "毁灭性向下轰击" }
+  ],
+  "enemyAttackFilenames": {
+    "grunt": "grunt_attack_4x2_6f.png",
+    "runner": "runner_attack_4x2_6f.png",
+    "tank": "tank_attack_4x2_6f.png",
+    "ranged": "ranged_attack_4x2_8f.png",
+    "elite": "elite_attack_4x2_8f.png",
+    "boss": "boss_attack_4x2_8f.png"
+  },
+  "statusSheetDest": "status_icons_3x3.png"
+}

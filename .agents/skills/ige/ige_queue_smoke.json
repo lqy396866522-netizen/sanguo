@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-27T15:39:56.672Z",
+  "geminiUrl": "https://gemini.google.com/app?pli=1",
+  "repoRoot": "h:\\sanguo_tafang",
+  "items": [
+    {
+      "workerId": null,
+      "claimedAt": null,
+      "error": null,
+      "status": "done",
+      "geminiFormat": "图片",
+      "id": "hero_taiyin_idle",
+      "assetKind": "hero_idle",
+      "aspectRatio": "16:9",
+      "destDir": "assets/bundles/art_battle/heroes",
+      "destFile": "hero_taiyin_idle_4x2_8f.png",
+      "prompt": "2D手机游戏角色序列帧雪碧图，严格排列为4列2行共8帧，Q版2.5D东方古风神话厚涂画风，精致深色粗描边，色彩明快，统一45度俯视背侧三七视角（面向右上方敌军）。\n角色：Q版女仙太阴星君，月白淡蓝仙裙与飘带，身后悬浮银色弯月。\n动作：流畅的8帧循环待机动画（仙裙轻浮、飘带慢舞、弯月冷光脉动）。\n严格保持一致：8帧中角色的脸型、服饰、武器、体型比例、光影和脚底站位高度完全一致，严禁偏移。\n纯白底色（#FFFFFF），每帧之间留足空白间距，无网格线、无边框、无文字、无水印、无地面投影。"
+    }
+  ]
+}

@@ -9,3 +9,4 @@ server/node_modules/
 server/dist/
 server/.env
 art_src/out/
+tools/art/gpt-ge.config.json

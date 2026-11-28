@@ -1,0 +1,27 @@
+{
+  "geminiUrl": "https://gemini.google.com/app?pli=1",
+  "egoLite": {
+    "applicationDir": "C:/Program Files/Citro Labs/ego lite/Application",
+    "exe": "ego.exe",
+    "automationSkill": "ego-browser",
+    "note": "用 ego lite 打开 Gemini（保留 Google 登录态）；勿用 Cursor 内置浏览器。Agent 代操作前先运行 ego-browser skill。",
+    "defaultTaskSpace": "ige-taiyin-smoke"
+  },
+  "inboxBase": "tools/art/ige_inbox",
+  "destDirs": {
+    "heroes": "assets/bundles/art_battle/heroes",
+    "vfx": "assets/bundles/art_battle/vfx",
+    "enemies": "assets/bundles/art_battle/enemies",
+    "status": "assets/bundles/art_battle/status"
+  },
+  "aspectRatioByKind": {
+    "hero_avatar": "1:1",
+    "hero_idle": "16:9",
+    "hero_attack": "16:9",
+    "enemy_move": "16:9",
+    "enemy_attack": "16:9",
+    "vfx_ult": "4:3",
+    "status_sheet": "1:1"
+  },
+  "geminiFormat": "图片"
+}

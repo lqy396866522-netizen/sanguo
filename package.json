@@ -5,8 +5,7 @@
     "version": "3.8.7"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/run_all.test.mjs tests/logic_opt.test.mjs tests/phase2.test.mjs tests/stage1_rhythm.test.mjs tests/phase2_battle.test.mjs",
-    "sim:balance": "node --experimental-strip-types tools/balance/multi_round_sim.mjs"
+    "test": "node --experimental-strip-types --test tests/core_systems.test.mjs tests/battle_simulation.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
