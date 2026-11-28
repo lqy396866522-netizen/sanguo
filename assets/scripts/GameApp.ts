@@ -9,6 +9,8 @@ import {
   ResolutionPolicy,
   view,
 } from 'cc';
+import { createP0RedDotSystem } from './core/RedDotRegistry.ts';
+import type { RedDotSystem } from './core/RedDotSystem.ts';
 import { PlayerStore } from './data/PlayerStore.ts';
 import { ButtonFX } from './fx';
 import { ArtAssetManager } from './view/ArtAssetManager';
@@ -18,6 +20,7 @@ import { GachaView } from './view/GachaView';
 import { HallView } from './view/HallView';
 import { HeroTeamView } from './view/HeroTeamView';
 import { ModalQueue } from './view/ModalQueue';
+import { attachRedDot } from './view/RedDotView';
 import { createLabel, createNode, DESIGN_H, DESIGN_W, drawBox, showToast } from './view/UIKit';
 
 const { ccclass } = _decorator;
@@ -40,6 +43,8 @@ export class GameApp extends Component {
   private battleNode: Node | null = null;
   private modalLayer!: Node;
   private modalQueue!: ModalQueue;
+  private redDot!: RedDotSystem;
+  private disposeRedDot: (() => void) | null = null;
   private unsubLifecycle: (() => void) | null = null;
   private visHandler: (() => void) | null = null;
 
@@ -47,11 +52,18 @@ export class GameApp extends Component {
     return this.modalQueue;
   }
 
+  public getRedDotSystem(): RedDotSystem {
+    return this.redDot;
+  }
+
   protected onLoad(): void {
     view.setDesignResolutionSize(DESIGN_W, DESIGN_H, ResolutionPolicy.SHOW_ALL);
     profiler?.hideStats();
 
     this.store = new PlayerStore();
+    const rd = createP0RedDotSystem(this.store);
+    this.redDot = rd.system;
+    this.disposeRedDot = rd.dispose;
     AudioManager.inst.init(this.node);
 
     const bg = createNode('AppBg', DESIGN_W, DESIGN_H, this.node, 0, 0);
@@ -80,6 +92,7 @@ export class GameApp extends Component {
   }
 
   protected onDestroy(): void {
+    this.disposeRedDot?.();
     this.unsubLifecycle?.();
     if (this.visHandler && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.visHandler);
@@ -220,12 +233,12 @@ export class GameApp extends Component {
     // 图 2 同款暖棕木质底条 + 顶部浅金线
     drawBox(this.navBar, DESIGN_W, 120, '#593320', 0, '#D4A36A', 2.5);
 
-    const tabs: Array<{ key: MainTab; label: string; iconBase: string; x: number }> = [
-      { key: 'town', label: '城镇', iconBase: 'tab_town', x: -292 },
-      { key: 'hall', label: '主线', iconBase: 'tab_main', x: -146 },
-      { key: 'team', label: '门客', iconBase: 'tab_hero', x: 0 },
-      { key: 'gacha', label: '招贤', iconBase: 'tab_gacha', x: 146 },
-      { key: 'wall', label: '城墙', iconBase: 'tab_wall', x: 292 },
+    const tabs: Array<{ key: MainTab; label: string; iconBase: string; x: number; redDotPath: string }> = [
+      { key: 'town', label: '城镇', iconBase: 'tab_town', x: -292, redDotPath: 'tab.town' },
+      { key: 'hall', label: '主线', iconBase: 'tab_main', x: -146, redDotPath: 'tab.stage' },
+      { key: 'team', label: '门客', iconBase: 'tab_hero', x: 0, redDotPath: 'tab.hero' },
+      { key: 'gacha', label: '招贤', iconBase: 'tab_gacha', x: 146, redDotPath: 'tab.gacha' },
+      { key: 'wall', label: '城墙', iconBase: 'tab_wall', x: 292, redDotPath: 'tab.wall' },
     ];
 
     for (const t of tabs) {
@@ -258,6 +271,9 @@ export class GameApp extends Component {
         3.5,
         true,
       );
+
+      // 绑定事件驱动红点（零轮询，销毁自动退订）
+      attachRedDot(item, this.redDot, t.redDotPath, 38, 36, 24);
 
       item.on(Node.EventType.TOUCH_END, () => {
         AudioManager.inst.playSfx('sfx_click', 0.7);

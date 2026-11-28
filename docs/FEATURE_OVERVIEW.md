@@ -54,7 +54,7 @@
 |---|---|---|---|---|---|
 | 01 | 存档版本迁移与时间校准服务 | [01_save_and_time.md](file:///h:/sanguo_tafang/docs/features/01_save_and_time.md) | 🟢 已验收推送 | 无 | `feat(m0-01)` |
 | 02 | 统一货币体系与通用交互/弹窗队列 | [02_resource_and_ui_common.md](file:///h:/sanguo_tafang/docs/features/02_resource_and_ui_common.md) | 🟢 已验收推送 | 01 | `feat(m0-02)` |
-| 03 | 事件驱动树状红点系统 | [03_reddot_system.md](file:///h:/sanguo_tafang/docs/features/03_reddot_system.md) | 🆕 未开发 | 02 | `feat(m0-03)` |
+| 03 | 事件驱动树状红点系统 | [03_reddot_system.md](file:///h:/sanguo_tafang/docs/features/03_reddot_system.md) | 🟢 已验收推送 | 02 | `feat(m0-03)` |
 
 #### M1 养成闭环（核心循环：打 → 掉 → 抽 → 养 → 再打）
 
@@ -151,7 +151,7 @@ flowchart LR
 | 基线 | MVP V2 核心战斗与全套美术 | 🟢 已推送 | ✅ / ✅ / ✅ | `adc70c4` | 2026-11-28 |
 | 01 | `01_save_and_time.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m0-01)` | 2026-11-28 |
 | 02 | `02_resource_and_ui_common.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m0-02)` | 2026-11-28 |
-| 03 | `03_reddot_system.md` | ⬜ 待开发 | — | — | — |
+| 03 | `03_reddot_system.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m0-03)` | 2026-11-28 |
 | 04 | `04_hero_list_and_upgrade.md` | ⬜ 待开发 | — | — | — |
 | 05 | `05_hero_detail_and_star.md` | ⬜ 待开发 | — | — | — |
 | 06 | `06_formation_presets.md` | ⬜ 待开发 | — | — | — |
