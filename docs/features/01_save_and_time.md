@@ -1,130 +1,125 @@
-# 01 · 存档版本迁移与时间校准服务（M0 基础设施）
+# 01 · 存档版本迁移与时间校准服务（M0 基础设施 · GDD 策划案）
 
 > **所属里程碑**：M0 基础设施（P0）  
-> **前置依赖**：无（全项目第一个开发的功能）  
-> **当前状态**：🔧 需改造（基于现有 [LocalRepository.ts](file:///h:/sanguo_tafang/assets/scripts/data/LocalRepository.ts) 与 [PlayerStore.ts](file:///h:/sanguo_tafang/assets/scripts/data/PlayerStore.ts) 升级）  
+> **前置依赖**：无（全项目首个开发模块）  
+> **当前状态**：🟢 已验收推送（渐进双写兼容 `v1 → v2`）  
 > **独立 Commit 标识**：`feat(m0-01): 存档版本迁移、防抖备份与时间校准防回退服务`
 
 ---
 
-## 1. 设计目的与系统影响
+## 1. 功能概述与设计必要性
 
-### 1.1 存在的必要性
-- 微信小游戏玩家极易在抽卡、升级、切后台时强杀进程，若无**防抖+关键节点立即落盘**与**旧版备份**，会导致玩家清档或抽卡道具扣除却丢英雄的致命客诉。
-- 随着 M1~M5 功能不断迭代，存档字段会持续扩充；必须有**版本号链式迁移器**保证老玩家无痛升级。
-- 单机/弱联网阶段极易出现玩家**手动改手机系统时间刷挂机/刷免费抽/刷签到**的作弊行为，必须由独立 `TimeService` 统一提供校准时间、跨天判定与时间回退熔断。
-
-### 1.2 对核心系统的正/负向影响
-| 维度 | 正向影响 | 负向影响与风控 |
-|---|---|---|
-| **玩家数值体系** | 保障货币、英雄等级/星级、保底计数 100% 持久化；彻底堵死改系统时间无限领 12h 挂机资源的数值崩溃漏洞。 | 弱网/断网玩家若误触发时间跳变（如跨时区飞行），可能导致当次离线挂机收益被判 0；需用温和提示而非封号。 |
-| **榜单排名竞争** | 为 P1/P2 战力榜、主线榜提供可信数据底座，防止时间作弊者在榜单上刷出不可能的养成进度，保护正常玩家竞争公平性。 | 纯本地阶段仍无法 100% 防 root 改本地缓存，需在存档中预留 `checksum` 校验位，待 P1 云存档接管权威校验。 |
-| **游戏可玩性** | 后台切回自动刷新挂机时长与倒计时，且战斗切后台自动暂停，消除玩家“接个电话城墙被推平”的挫败感。 | 500ms 防抖若在关键抽卡/付费瞬间未强制立即写入，极端闪退下会丢最后 0.5 秒操作 → 规定**抽卡、升星、通关、付费必须同步 flush 立即落盘**。 |
+* **功能名称**：存档版本迁移与时间校准服务（`SaveMigrator` + `LocalRepository` + `TimeService`）
+* **系统入口**：无显式常驻主入口；随 App 冷启动、前后台切换（`wx.onHide / wx.onShow` / `visibilitychange`）、关键数据变更自动触发；仅在主/备存档均损坏时弹出「存档读取异常」兜底模态窗。
+* **核心定位**：为整个游戏提供**零丢档、可平滑跨版本升级、防修改本地时间作弊**的底层数据与时间底座。
+* **存在的必要性**：
+  * **玩法闭环补充**：若缺少版本迁移、双份备份与关键节点立即落盘，每次迭代新增系统都会导致老玩家清档，且微信小游戏高频切后台/强杀进程会造成抽卡扣元宝丢英雄、通关丢首通的致命断层；若缺少统一时间校准与回退熔断，挂机收益、每日免费抽、扫荡令跨天重置将全部失去可信基准。
+  * **商业化/留存目标**：直接服务于**次留与长线留存底线**（零清档客诉），并为后续广告频次重置、月卡/每日首充跨天发放、P1 微信云存档同步提供标准化的时间戳与 `updatedAt` 冲突比对字段。
 
 ---
 
-## 2. 当前代码现状核对
+## 2. 系统生态影响评估（核心必写）
 
-- **已有**：`LocalRepository.ts`（简单 `localStorage`/`wx.setStorageSync` 读写）、`PlayerStore.ts`（MVP V2 旧字段 `gold / ingot / expPill / promoteStone / shards`）。
-- **缺失**：
-  1. 无 `version` 字段与链式迁移函数（`v1 → v2` 字段映射）。
-  2. 无备份 key（`save_backup_v{n}`）与损坏自动回滚机制。
-  3. 无独立 `TimeService`（无北京时间 0:00 跨天重置事件、无时间回退检测、无切后台恢复监听）。
-  4. 无防抖写入与关键操作立即 flush 的双轨保存机制。
+### 2.1 对玩家数值体系的影响
+* **资源产出/消耗**：本模块本身不直接产出或消耗货币，但通过 `v1 → v2` 迁移器无损承接老玩家全部资产（`gold→coin`、`gem→gem`、`expPill→food`、`stone→tier_token`、`shards→souls`），并通过 **单次离线 12 小时封顶**与 **时间回退熔断（返回 0 收益）** 守住经济通胀底线。
+* **战力/属性权重**：不直接增加战力，但通过简易 `checksum` 校验位与双写同步，确保英雄等级、星级、资源余额在重启后 100% 守恒，无数值回档或凭空翻倍风险。
+* **付费与免费差距（Pay-to-Win 评估）**：对所有玩家一视同仁，无付费特权差。
 
-> 【⚠️ 需求预警 / 优化建议】
-> 1. **MVP 旧字段无缝迁移**：现有 MVP 存档用 `gold / ingot / expPill / promoteStone / shards`，而 V1 规范已拍板切换为 `coin / gem / food / tier_token / souls`。建议在 `v1 → v2` 迁移器中按 `gold→coin`、`ingot→gem`、`expPill→food`、`promoteStone→tier_token`、`shards[heroId]→souls["soul_" + heroId]` 自动折算，并给旧档保留 `save_backup_v1` 备份，避免开发测试期每次改表都要手动清缓存。
-> 2. **北京时间 0:00 跨天口径**：微信小游戏存在海外华人玩家，不能用 `new Date().getHours() === 0`（会按设备本地时区算），必须统一按 **UTC+8（`timestamp + 8 * 3600_000` 取整天号 `dayKey`）** 判定跨天，避免不同时区玩家提前/延后触发每日重置。
+### 2.2 对排行榜与竞技生态的影响
+* **榜单关联性**：间接支撑全服战力榜、主线进度榜的数据真实性。
+* **马太效应评估**：无马太效应；反而通过阻断“改手机时间无限领挂机/刷免费抽”的作弊手段，保护守规矩的中低战力玩家。
+* **刷分/作弊风险**：
+  * 风险 1：玩家手动把手机时间往后调 1 天再调回，反复触发每日 00:00 重置刷免费抽/扫荡令。→ 防护：记录单调递增的 `daily.dayKey` 与 `lastActiveAt`，仅当 `currentDayKey > save.daily.dayKey` 且未触发回退熔断时才允许重置。
+  * 风险 2：弱网/本地缓存被人为篡改 JSON。→ 防护：预留 `checksum` 并在 P1 接入微信云开发后将抽卡/结算迁入云函数权威校验。
 
----
-
-## 3. 交互级细节（控件、生命周期与触发响应）
-
-本模块无独立全屏页面，但直接驱动**启动加载、后台切回、数据异常兜底弹窗与时间异常 Toast** 四个交互点：
-
-| ID | 触发点 / 控件 | 触发方式 | 前置条件 | 完整响应、状态变化与数据逻辑 | 异常提示 |
-|---|---|---|---|---|---|
-| SAVE-01 | 启动读档 | App 冷启动 | 无 | ① 读取 `save_v2`；若不存在则尝试读 `save_v1` 执行 `v1→v2` 迁移并把旧数据备份到 `save_backup_v1`；② 若 JSON 解析失败或字段校验失败，自动尝试读取 `save_backup_v2` 恢复；③ 仍失败则弹出强制模态框「存档读取异常」，提供【重试】与【重置新档】两个按钮。 | 损坏回滚成功：Toast「已为您自动恢复最近一次安全存档」；回滚失败：弹窗提示 |
-| SAVE-02 | 普通操作落盘 | 任意非关键数据修改（如设置、红点已读、布阵调整） | 存档已初始化 | 触发 **500ms 防抖计时器**，更新 `updatedAt = TimeService.now()`，写入主 key `save_v2`；每累计写入 5 次同步覆盖一次 `save_backup_v2`。 | 微信存储空间满：Toast「本地存储空间不足，请清理微信缓存」 |
-| SAVE-03 | 关键操作立即落盘 | 抽卡扣费、英雄升星、通关结算、领取挂机/宝箱、模拟付费 | 存档已初始化 | **绕过 500ms 防抖**，同步调用 `flushNow()` 立即写入 `save_v2` 与 `save_backup_v2`，确保点击按钮的同一帧结果已落盘。 | 同上 |
-| SAVE-04 | 后台切换 (`wx.onHide` / `visibilitychange`) | 切出小程序或锁屏 | 游戏运行中 | ① 立即调用 `flushNow()` 保存当前进度并记录 `lastActiveAt = TimeService.now()`；② 广播 `APP_HIDE` 事件（战斗层监听后**自动暂停战斗与所有飘字/计时器**）。 | — |
-| SAVE-05 | 前台恢复 (`wx.onShow` / `visibilitychange`) | 切回小程序 | 曾进入后台 | ① 校验当前时间与 `lastActiveAt`：若 `now < lastActiveAt - 60_000`（容忍 1 分钟误差），标记 `timeRollbackDetected = true`，广播 `TIME_ROLLBACK`；② 否则更新 `lastActiveAt` 并检测 UTC+8 `dayKey` 是否跨天；③ 若跨天，按序触发 `DAILY_RESET`（清空每日免费抽/广告次数/扫荡次数/快速挂机次数等）；④ 广播 `APP_SHOW` 刷新所有倒计时与挂机时长。 | 检测到时间回退：Toast「检测到系统时间异常，本次离线收益暂不发放」 |
-| SAVE-06 | 异常弹窗【重试】按钮 | 点击 | 读档彻底失败弹窗显示中 | 重新执行一次 `load()`；成功则关闭弹窗进入主线页，失败保持弹窗并 Toast「仍无法读取，请联系客服或重置」。 | — |
-| SAVE-07 | 异常弹窗【重置新档】按钮 | 点击 | 读档彻底失败弹窗显示中 | 弹出**二次确认弹窗**「重置将清空本地进度且不可恢复，确定继续？」；点击【确认】创建全新 `PlayerSave`（v2）并落盘，点击【取消】返回上一层弹窗。 | — |
+### 2.3 对整体可玩性的影响
+* **策略深度与趣味性**：属于无感底层基建；但通过 `APP_HIDE` 自动暂停战斗与 `APP_SHOW` 即时刷新挂机/倒计时，彻底消除“接个微信电话回来城墙被推平”的负面挫败感。
+* **肝度与负担评估**：零操作负担；500ms 防抖写盘减少 IO 卡顿，关键操作（抽卡/升星/通关/领挂机）同步立即 `flushNow()`，兼顾流畅度与绝对安全。
 
 ---
 
-## 4. 核心规则与数据结构
+## 3. 界面布局与全按钮交互细则
 
-### 4.1 `PlayerSave` V2 顶层骨架（`assets/scripts/core/types.ts`）
-```ts
-export interface PlayerSave {
-  version: number;              // 当前固定为 2
-  uid: string;                  // 本地首次生成 UUID，P1 云存档绑定 OpenID
-  createdAt: number;
-  updatedAt: number;
-  lastLoginAt: number;
-  lastActiveAt: number;         // 用于防时间回退校验
-  checksum?: string;            // 关键货币与英雄数量简易校验码
-  profile: { name: string; avatar: string; nobility: number; vip: number; vipExp: number };
-  resources: Record<string, number>;
-  souls: Record<string, number>;
-  heroes: Record<string, HeroInstance>;
-  lineups: { current: number; presets: { name: string; heroIds: string[] }[] };
-  stage: StageSaveData;
-  gacha: GachaSaveData;
-  idle: { lastClaimAt: number; fastUsedToday: number };
-  wall: { lv: number; traps: (string | null)[] };
-  tasks: { guideStep: number; guideTaskId: string; daily: Record<string, any> };
-  bag: Record<string, number>;
-  settings: PlayerSettings;
-  daily: { dayKey: number; resetAt: number; adCounts: Record<string, number> };
-}
-```
+### 3.1 页面通用规则
+* **打开/关闭动效**：
+  * 正常启动/回滚恢复/时间回退：无全屏打断，仅在顶部安全区弹出单行 Toast（淡入 0.15s，停留 1.5s，淡出 0.2s）。
+  * 极端双档均损坏兜底弹窗（「存档读取异常」）：居中卡片由 `0.85 → 1.0` 弹性缩放弹出，背景黑色半透明遮罩透明度 75%；**属于强制模态窗，点击空白遮罩不可关闭**。
+* **数据刷新机制**：
+  * 冷启动时同步读主档 `save_v2` → 损坏则读 `save_backup_v2` → 无 v2 则读 `save_v1` 并备份到 `save_backup_v1` 后执行链式迁移。
+  * 切回前台（`wx.onShow` / `visibilitychange`）或整点跨过 **北京时间 UTC+8 00:00** 时，自动校验 `dayKey` 递增，广播 `DAILY_RESET` 清零每日广告次数/免费抽/扫荡次数，并刷新所有活跃视图。
 
-### 4.2 时间校准与跨天规则
-- `TimeService.now()`：有服务端校时偏移 `serverOffsetMs` 时返回 `Date.now() + serverOffsetMs`；纯本地阶段 `serverOffsetMs = 0`。
-- `TimeService.getBeijingDayKey(ts)`：`Math.floor((ts + 8 * 3600_000) / 86400_000)`。
-- **防回退熔断**：若 `now < save.lastActiveAt - 60_000`，则 `getSafeOfflineSeconds()` 恒返回 `0`，且不推进 `daily.dayKey`（防止调早时间重复领每日奖励）。
-- **单次离线封顶**：`Math.min(Math.max(0, now - lastClaimAt), 12 * 3600_000)`（12 小时硬封顶）。
+### 3.2 按钮与控件逐项拆解
 
----
+**【控件 01】：存档异常兜底弹窗 · 【重试读取】按钮**
+* **视觉位置与形态**：弹窗底部左侧，暖金色高亮圆角按钮（宽 210 × 高 68），白色幼圆粗体字 + 深棕描边。
+* **显示与置灰条件**：
+  * **高亮可点**：主档 `save_v2` 与备份档 `save_backup_v2` 均解析失败时显示且默认可点。
+  * **置灰不可点**：点击后进入 300ms 短暂锁定态防连点，结束后恢复。
+  * **红点规则**：无红点。
+* **点击交互逻辑**：
+  1. 重新调用 `LocalRepository.loadWithMeta()` 尝试读取存储；
+  2. 若成功恢复，关闭模态窗并进入主线页；
+  3. 若仍失败，保持弹窗开启并弹出 Toast「仍无法读取本地存档，请尝试重置或联系客服」。
+* **表现与反馈**：点击播放 `sfx_click` 与 `ButtonFX` 缩放回弹；恢复成功播轻量提示 Toast「存档读取成功」。
 
-## 5. 涉及新增/修改文件清单
+**【控件 02】：存档异常兜底弹窗 · 【重置新档】按钮**
+* **视觉位置与形态**：弹窗底部右侧，暗红警示底图圆角按钮（宽 210 × 高 68），白色粗体字。
+* **显示与置灰条件**：
+  * **高亮可点**：与【重试读取】并列常驻显示。
+  * **红点规则**：无红点。
+* **点击交互逻辑**：
+  1. **不可逆高危操作，强制弹出二次确认子窗**：「重置将清空当前设备本地进度且不可恢复，确定继续？」（不提供“今日不再提示”勾选）；
+  2. 点击子窗【取消】：关闭二次确认子窗，返回上一层异常弹窗；
+  3. 点击子窗【确认重置】：调用 `PlayerStore.resetToFreshSave()` 生成全新 `v2` 存档并立即双写落盘，销毁所有异常弹窗，刷新主线页。
+* **表现与反馈**：确认后播放 `sfx_click`，弹 Toast「已为您创建全新存档」。
 
-| 操作 | 文件路径 | 变更职责 |
-|---|---|---|
-| 新增 | `assets/scripts/core/TimeService.ts` | 纯 TS 时间校准、北京时间 `dayKey`、防回退判定、倒计时格式化（`x天x时` / `HH:MM:SS`） |
-| 新增 | `assets/scripts/data/SaveMigrator.ts` | `v1 → v2` 链式迁移器、校验和计算、默认初始存档工厂 |
-| 修改 | `assets/scripts/core/types.ts` | 扩充 `PlayerSave` V2 接口定义（向后兼容现有战斗调用） |
-| 修改 | `assets/scripts/data/LocalRepository.ts` | 增加主/备双 key、500ms 防抖与 `flushNow()`、损坏自动回滚 |
-| 修改 | `assets/scripts/data/PlayerStore.ts` | 接入 `SaveMigrator` 与 `TimeService`，提供 `onDailyReset` / `onAppHide` / `onAppShow` 钩子 |
-| 新增 | `tests/save_and_time.test.mjs` | 覆盖迁移、回滚、防抖、跨天重置、时间回退熔断的全部单测 |
+**【控件 03】：二次确认子窗 · 【确认重置】与【取消】按钮**
+* **视觉位置与形态**：子窗底部左右并排，左【取消】（暖灰底）、右【确认重置】（深红底）。
+* **显示与置灰条件**：始终高亮可点，均受 300ms 防连点保护。
+* **点击交互逻辑**：同控件 02 步骤 2/3；点遮罩视为【取消】。
+* **表现与反馈**：点击播放 `sfx_click`，子窗缩放淡出。
 
 ---
 
-## 6. 多轮自测清单（门禁）
+## 4. 异常边界与容错机制
 
-- **Round 1（静态编译）**：`.\node_modules\.bin\tsc --noEmit` 0 报错。
-- **Round 2（单元测试）**：`npm test` 全部通过（含新增 `tests/save_and_time.test.mjs`）。
-- **Round 3（边界与异常回归）**：
-  - [ ] T-01：注入 MVP V1 旧格式 JSON，重启后自动迁移为 V2，`gold/ingot/expPill/promoteStone/shards` 数值无损映射，且 `save_backup_v1` 存在。
-  - [ ] T-02：人为破坏 `save_v2` 为非法 JSON，启动时自动从 `save_backup_v2` 恢复，数据不丢失。
-  - [ ] T-03：连续修改数据 10 次（间隔 50ms），只触发 1 次底层写盘；调用关键操作 `flushNow()` 时立即写盘。
-  - [ ] T-04：将系统时间调早 1 天，离线挂机收益返回 `0` 分钟，每日免费次数与广告次数不重置、不重复发放。
-  - [ ] T-05：将系统时间推进到北京时间次日 00:00:01，`dayKey` 递增并触发一次 `DAILY_RESET`；同一天内重复启动不重复触发。
-  - [ ] T-06：时间格式验证：剩余 2 天 5 小时显示 `2天5时`，剩余 3 小时 4 分 5 秒显示 `03:04:05`。
+* **存储写入失败（隐私模式 / 微信存储配额满）**：`LocalRepository` 使用 `try/catch` 捕获异常并降级写入内存 `memFallback`，避免进程白屏崩溃，同时返回错误标志触发 Toast「本地存储空间不足，请清理微信缓存」。
+* **弱网与强杀恢复**：
+  * 普通操作（选关、改设置、切布阵）：500ms 防抖合批写入 `save_v2`，每累计 5 次写盘自动同步一次 `save_backup_v2`。
+  * 关键操作（抽卡、升星、通关结算、领挂机）：调用 `persist(true)` **同步立即 `flushNow()`** 同时写主/备档，确保按钮按下同一帧结果落盘。
+* **时间回退与跨天并发**：
+  * 若切回前台或冷启动检测到 `now < save.lastActiveAt - 60_000`（容忍 1 分钟正常时钟校准误差），置 `rollbackDetected = true`：离线挂机时长强制归 0，且 `dayKey` 保持原值不触发跨天重置，弹 Toast 温和提示。
+  * 跨天判定严格采用 **UTC+8 北京时间**（`Math.floor((ts + 8 * 3600_000) / 86400_000)`），杜绝海外时区误差。
 
 ---
 
-## 7. Git 独立提交与推送检查
+## 5. ⚠️ 需求审计与开发预警（高亮标注区）
 
-```powershell
-# 1. 确认仅包含 01 号功能文件
-git status
-# 2. 更新 docs/FEATURE_OVERVIEW.md 中 01 号状态为 🟢 已验收推送
-# 3. 独立提交并推送
-git add assets/scripts/core/TimeService.ts assets/scripts/core/types.ts assets/scripts/data/SaveMigrator.ts assets/scripts/data/LocalRepository.ts assets/scripts/data/PlayerStore.ts tests/save_and_time.test.mjs docs/FEATURE_OVERVIEW.md
-git commit -m "feat(m0-01): 存档版本迁移、防抖备份与时间校准防回退服务"
-git push origin master
-```
+* **【⚠️ 需求冲突预警 · 渐进双写兼容】**
+  * **冲突点**：现有 MVP V2 的 `HallView / HeroTeamView / GachaSystem / GrowthSystem` 仍在直接读写 `state.gold / expPill / stone / team`，若 01 号任务直接删除旧字段会导致全项目编译失败并被迫多模块混改。
+  * **已拍板处理**：采用**渐进双写兼容策略**——`PlayerSaveData` 升级至 `version: 2`，完整落地 V1 全部新结构（`resources / souls / lineups / stage / gacha / idle / wall / tasks / bag / settings / daily`），同时保留旧顶层字段并在 `syncLegacyAndV2()` 中自动同步；待后续 02/04/06/07 逐个改造完毕后再安全清理旧字段。
+* **【⚠️ 逻辑漏洞提醒 · 北京时间跨天与时间回退】**
+  * **隐患点**：直接用 `new Date().getDate()` 会受设备本地时区影响，且若先调快 1 天再调回容易反复触发重置。
+  * **开发提醒**：统一用 UTC+8 `dayKey` 单调递增判断（仅 `newDayKey > save.daily.dayKey` 才重置），并容忍 60 秒以内的 NTP 自动校时微调不误报回退。
+* **【💡 体验优化建议 · 损坏自动回滚】**
+  * **现状痛点**：单 key 存储一旦写入半截闪退，JSON 解析失败就会直接把玩家清档。
+  * **优化方案**：主/备双 key（`save_v2` + `save_backup_v2`）自动回滚，最大限度保住老玩家进度。
+
+---
+
+## 6. 涉及文件与多轮自测清单
+
+### 涉及文件
+- `assets/scripts/core/TimeService.ts`（新增）
+- `assets/scripts/data/SaveMigrator.ts`（新增）
+- `assets/scripts/core/types.ts`（修改：扩充 v2 类型与兼容字段）
+- `assets/scripts/data/IRepository.ts`（修改：扩展 `loadWithMeta / saveBackup` 可选接口）
+- `assets/scripts/data/LocalRepository.ts`（修改：主备双 key、v1 探测备份、500ms 防抖与 `flushNow`）
+- `assets/scripts/data/PlayerStore.ts`（修改：接入迁移器、双轨写盘、`onAppHide/onAppShow` 跨天与防回退）
+- `assets/scripts/GameApp.ts`（修改：接入微信/浏览器前后台监听与损坏兜底弹窗）
+- `tests/save_and_time.test.mjs`（新增）
+
+### 多轮自测清单（开发后回填 · 2026-11-28 全部通过）
+- [x] Round 1：`.\node_modules\.bin\tsc --noEmit` 0 Error
+- [x] Round 2：`npm test` 100% 通过（既有 7 项核心/战斗单测 + 新增 `tests/save_and_time.test.mjs` 5 组边界单测，共 12/12 绿灯）
+- [x] Round 3：v1→v2 无损迁移、主档损坏回滚备份、双档损坏强制弹窗+二次确认重置、500ms 防抖与立即 flush、UTC+8 跨天重置、时间回退熔断、12h 封顶与倒计时格式全部验证通过

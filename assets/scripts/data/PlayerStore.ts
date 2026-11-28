@@ -1,4 +1,4 @@
-import { HERO_MAP, STARTER_HERO_IDS } from '../core/configs/HeroConfigs.ts';
+import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { evaluateTeamBonds } from '../core/meta/BondSystem.ts';
 import { performGacha } from '../core/meta/GachaSystem.ts';
@@ -13,59 +13,110 @@ import {
   needsTierBreakthrough,
 } from '../core/meta/GrowthSystem.ts';
 import { SeededRng } from '../core/SeededRng.ts';
+import { TimeService } from '../core/TimeService.ts';
 import type {
   GachaPullItem,
   HeroSaveState,
   PlayerSaveData,
   TeamBondSummary,
 } from '../core/types.ts';
-import type { IRepository } from './IRepository.ts';
+import type { IRepository, LoadSaveResult } from './IRepository.ts';
 import { LocalRepository } from './LocalRepository.ts';
+import { createInitialSaveV2, migrateSave, syncLegacyToV2 } from './SaveMigrator.ts';
 
 export type StoreListener = (data: PlayerSaveData) => void;
+export type DailyResetListener = (newDayKey: number) => void;
+export type LifecycleEvent = 'app_hide' | 'app_show' | 'time_rollback' | 'storage_full';
+export type LifecycleListener = (event: LifecycleEvent) => void;
 
-export function createInitialSave(nowMs: number = Date.now()): PlayerSaveData {
-  const heroes: Record<string, HeroSaveState> = {};
-  for (const id of STARTER_HERO_IDS) {
-    heroes[id] = { id, level: 1, tier: 0, stars: 1, shards: 0 };
-  }
-  return {
-    version: 1,
-    gold: 1200,
-    gem: 2400, // 开局赠送足够体验一次十连抽
-    expPill: 200,
-    stone: 30,
-    wallLevel: 1,
-    maxClearedStage: 0,
-    currentStage: 1,
-    heroes,
-    team: [...STARTER_HERO_IDS],
-    pitySrCount: 0,
-    pitySsrCount: 0,
-    totalPulls: 0,
-    lastIdleClaimMs: nowMs - 20 * 60000, // 开局自带 20 分钟体验挂机收益
-    claimedMilestones: [],
-  };
+/** 保持向后兼容导出名，内部直接创建 V2 完整初始存档 */
+export function createInitialSave(nowMs: number = TimeService.now()): PlayerSaveData {
+  return createInitialSaveV2(nowMs);
 }
 
 export class PlayerStore {
   private repo: IRepository;
   private state: PlayerSaveData;
   private listeners = new Set<StoreListener>();
+  private dailyResetListeners = new Set<DailyResetListener>();
+  private lifecycleListeners = new Set<LifecycleListener>();
+
+  public loadStatus: LoadSaveResult['status'] = 'ok';
+  public timeRollbackDetected = false;
 
   constructor(repo: IRepository = new LocalRepository()) {
     this.repo = repo;
-    const loaded = repo.load();
-    this.state = loaded && loaded.version === 1 ? loaded : createInitialSave();
+    const nowMs = TimeService.now();
+    this.state = createInitialSaveV2(nowMs);
+    this.initFromRepo(nowMs);
+  }
+
+  private initFromRepo(nowMs: number): void {
+    let loaded: PlayerSaveData | null = null;
+    if (this.repo.loadWithMeta) {
+      const res = this.repo.loadWithMeta(nowMs);
+      this.loadStatus = res.status;
+      loaded = res.data;
+    } else {
+      const raw = this.repo.load();
+      if (raw) {
+        try {
+          loaded = migrateSave(raw, nowMs).save;
+          this.loadStatus = 'ok';
+        } catch {
+          this.loadStatus = 'corrupted';
+        }
+      } else {
+        this.loadStatus = 'empty';
+      }
+    }
+
+    if (loaded) {
+      this.state = loaded;
+    } else {
+      this.state = createInitialSaveV2(nowMs);
+    }
+
     // 测试体验保障：若旧存档尚未拥有齐天大圣，自动赠送并放进 C 位方便直接预览抽帧效果
     if (!this.state.heroes['wukong']) {
-      this.state.heroes['wukong'] = { id: 'wukong', level: 1, tier: 0, stars: 1, shards: 0 };
+      this.state.heroes['wukong'] = {
+        id: 'wukong',
+        level: 1,
+        tier: 0,
+        stars: 1,
+        shards: 0,
+        skillLv: { basic: 1, skill: 1, ult: 1, passive: 1 },
+        skillPointTarget: 'ult',
+        isNew: false,
+      };
       if (!this.state.team.includes('wukong')) {
         if (this.state.team.length >= 3) this.state.team[2] = 'wukong';
         else this.state.team.push('wukong');
       }
     }
-    this.persist();
+
+    // 启动时做一次时间回退与跨天检测
+    this.checkTimeAndDailyReset(nowMs);
+
+    // 若非损坏态，落盘初始化状态
+    if (this.loadStatus !== 'corrupted') {
+      this.persist(true);
+    }
+  }
+
+  /** 损坏兜底弹窗【重试读取】 */
+  reloadFromRepo(nowMs: number = TimeService.now()): boolean {
+    this.initFromRepo(nowMs);
+    return this.loadStatus !== 'corrupted';
+  }
+
+  /** 损坏兜底弹窗【重置新档】 */
+  resetToFreshSave(nowMs: number = TimeService.now()): void {
+    this.repo.clear();
+    this.state = createInitialSaveV2(nowMs);
+    this.loadStatus = 'ok';
+    this.timeRollbackDetected = false;
+    this.persist(true);
   }
 
   get data(): PlayerSaveData {
@@ -77,9 +128,114 @@ export class PlayerStore {
     return () => this.listeners.delete(fn);
   }
 
-  private persist(): void {
-    this.repo.save(this.state);
+  onDailyReset(fn: DailyResetListener): () => void {
+    this.dailyResetListeners.add(fn);
+    return () => this.dailyResetListeners.delete(fn);
+  }
+
+  onLifecycle(fn: LifecycleListener): () => void {
+    this.lifecycleListeners.add(fn);
+    return () => this.lifecycleListeners.delete(fn);
+  }
+
+  private emitLifecycle(evt: LifecycleEvent): void {
+    this.lifecycleListeners.forEach((fn) => fn(evt));
+  }
+
+  /**
+   * 写盘通道：
+   * - immediate = true：抽卡、升星、通关、领挂机、切后台立即同步落盘 + 写备份；
+   * - immediate = false：普通操作走 500ms 防抖合批落盘。
+   */
+  private persist(immediate: boolean = false): void {
+    const nowMs = TimeService.now();
+    syncLegacyToV2(this.state, nowMs);
+    if (!this.timeRollbackDetected) {
+      this.state.lastActiveAt = Math.max(this.state.lastActiveAt ?? 0, nowMs);
+    }
+
+    if (immediate) {
+      if (this.repo.flushNow) {
+        const ok = this.repo.flushNow(this.state);
+        if (!ok) this.emitLifecycle('storage_full');
+      } else {
+        this.repo.save(this.state);
+      }
+    } else if (this.repo.scheduleSave) {
+      this.repo.scheduleSave(this.state);
+    } else {
+      this.repo.save(this.state);
+    }
+
     this.listeners.forEach((fn) => fn(this.state));
+  }
+
+  /** 供外部或切后台强制刷新落盘 */
+  flush(): void {
+    this.persist(true);
+  }
+
+  /** App 切入后台（wx.onHide / visibilitychange） */
+  onAppHide(nowMs: number = TimeService.now()): void {
+    if (!this.timeRollbackDetected) {
+      this.state.lastActiveAt = Math.max(this.state.lastActiveAt ?? 0, nowMs);
+    }
+    this.persist(true);
+    this.emitLifecycle('app_hide');
+  }
+
+  /** App 切回前台（wx.onShow / visibilitychange） */
+  onAppShow(nowMs: number = TimeService.now()): { rollback: boolean; dailyReset: boolean } {
+    const res = this.checkTimeAndDailyReset(nowMs);
+    if (res.dailyReset) {
+      this.persist(true);
+    }
+    this.emitLifecycle('app_show');
+    return res;
+  }
+
+  /** 统一时间回退与 UTC+8 北京时间 00:00 跨天重置检测 */
+  checkTimeAndDailyReset(nowMs: number = TimeService.now()): { rollback: boolean; dailyReset: boolean } {
+    const lastActive = this.state.lastActiveAt ?? 0;
+    if (TimeService.isTimeRollback(nowMs, lastActive)) {
+      this.timeRollbackDetected = true;
+      this.emitLifecycle('time_rollback');
+      return { rollback: true, dailyReset: false };
+    }
+
+    this.timeRollbackDetected = false;
+    this.state.lastActiveAt = Math.max(lastActive, nowMs);
+
+    const todayKey = TimeService.getBeijingDayKey(nowMs);
+    if (!this.state.daily) {
+      this.state.daily = { dayKey: todayKey, resetAt: nowMs, adCounts: {}, skipConfirmKeys: [] };
+      return { rollback: false, dailyReset: false };
+    }
+
+    if (todayKey > this.state.daily.dayKey) {
+      this.state.daily.dayKey = todayKey;
+      this.state.daily.resetAt = nowMs;
+      this.state.daily.adCounts = {};
+      this.state.daily.skipConfirmKeys = [];
+
+      if (this.state.idle) {
+        this.state.idle.fastAdUsedToday = 0;
+        this.state.idle.fastGemUsedToday = 0;
+      }
+      if (this.state.stage) {
+        this.state.stage.sweepUsedToday = 0;
+        this.state.stage.repeatClearToday = 0;
+      }
+      if (this.state.resources) {
+        // 每日免费补足至 3 张扫荡令（不覆盖超出的囤积量）
+        this.state.resources.sweep_token = Math.max(3, this.state.resources.sweep_token ?? 0);
+      }
+
+      this.dailyResetListeners.forEach((fn) => fn(todayKey));
+      return { rollback: false, dailyReset: true };
+    }
+
+    return { rollback: false, dailyReset: false };
   }
 
   getTeamBonds(): TeamBondSummary {
@@ -103,13 +259,13 @@ export class PlayerStore {
   selectStage(stageId: number): void {
     const maxAllowed = Math.min(STAGE_CONFIGS.length, this.state.maxClearedStage + 1);
     this.state.currentStage = Math.max(1, Math.min(maxAllowed, stageId));
-    this.persist();
+    this.persist(false);
   }
 
-  /** 抽卡（1 抽或 10 连） */
+  /** 抽卡（1 抽或 10 连，关键操作同步立即落盘） */
   pullGacha(count: 1 | 10, rng?: SeededRng): { ok: boolean; reason?: string; items: GachaPullItem[] } {
     const res = performGacha(this.state, count, rng ?? new SeededRng());
-    if (res.ok) this.persist();
+    if (res.ok) this.persist(true);
     return res;
   }
 
@@ -122,14 +278,14 @@ export class PlayerStore {
         return { ok: false, message: '至少保留 1 名上阵英雄' };
       }
       this.state.team.splice(idx, 1);
-      this.persist();
+      this.persist(false);
       return { ok: true, message: `已下阵 ${HERO_MAP[heroId]?.name ?? heroId}` };
     }
     if (this.state.team.length >= 5) {
       return { ok: false, message: '阵容已满 5 人，请先下阵一名英雄' };
     }
     this.state.team.push(heroId);
-    this.persist();
+    this.persist(false);
     return { ok: true, message: `已上阵 ${HERO_MAP[heroId]?.name ?? heroId}` };
   }
 
@@ -138,7 +294,7 @@ export class PlayerStore {
     const owned = Object.values(this.state.heroes);
     owned.sort((a, b) => calcHeroAtk(b) - calcHeroAtk(a));
     this.state.team = owned.slice(0, 5).map((h) => h.id);
-    this.persist();
+    this.persist(false);
   }
 
   /** 英雄升级或进阶突破 */
@@ -154,7 +310,7 @@ export class PlayerStore {
       this.state.gold -= cost.gold;
       this.state.stone -= cost.stone;
       hs.tier += 1;
-      this.persist();
+      this.persist(true);
       return { ok: true, message: `进阶成功！当前 ${hs.tier} 阶` };
     }
 
@@ -165,11 +321,11 @@ export class PlayerStore {
     this.state.gold -= cost.gold;
     this.state.expPill -= cost.expPill;
     hs.level += 1;
-    this.persist();
+    this.persist(false);
     return { ok: true, message: `升级至 Lv.${hs.level}` };
   }
 
-  /** 英雄升星 */
+  /** 英雄升星（关键操作同步立即落盘） */
   starUpHero(heroId: string): { ok: boolean; message: string } {
     const hs = this.state.heroes[heroId];
     if (!hs) return { ok: false, message: '未拥有该英雄' };
@@ -178,7 +334,7 @@ export class PlayerStore {
     if (hs.shards < need) return { ok: false, message: `碎片不足（${hs.shards}/${need}）` };
     hs.shards -= need;
     hs.stars += 1;
-    this.persist();
+    this.persist(true);
     return { ok: true, message: `升星成功！当前 ${hs.stars} 星` };
   }
 
@@ -190,23 +346,33 @@ export class PlayerStore {
     }
     this.state.gold -= stats.upgradeGold;
     this.state.wallLevel += 1;
-    this.persist();
+    this.persist(false);
     return { ok: true, message: `城墙强化至 Lv.${this.state.wallLevel}` };
   }
 
-  /** 领取挂机收益 */
-  claimIdleRewards(nowMs: number = Date.now()): { ok: boolean; gold: number; expPill: number; stone: number; minutes: number } {
-    const r = calcIdleRewards(this.state.maxClearedStage, this.state.lastIdleClaimMs, nowMs);
+  /** 领取挂机收益（接入防时间回退熔断与 12h 封顶，关键操作立即落盘） */
+  claimIdleRewards(nowMs: number = TimeService.now()): { ok: boolean; gold: number; expPill: number; stone: number; minutes: number } {
+    const safeMs = TimeService.getSafeOfflineMs(
+      this.state.lastIdleClaimMs,
+      this.state.lastActiveAt ?? 0,
+      nowMs,
+      12,
+    );
+    if (safeMs <= 0) {
+      return { ok: false, gold: 0, expPill: 0, stone: 0, minutes: 0 };
+    }
+    const clampedNow = this.state.lastIdleClaimMs + safeMs;
+    const r = calcIdleRewards(this.state.maxClearedStage, this.state.lastIdleClaimMs, clampedNow);
     if (r.minutes <= 0) return { ok: false, ...r };
     this.state.gold += r.gold;
     this.state.expPill += r.expPill;
     this.state.stone += r.stone;
     this.state.lastIdleClaimMs = nowMs;
-    this.persist();
+    this.persist(true);
     return { ok: true, ...r };
   }
 
-  /** 结算关卡战斗奖励 */
+  /** 结算关卡战斗奖励（关键操作同步立即落盘） */
   settleBattle(stageId: number, victory: boolean, waveReached: number, totalWaves: number): {
     gold: number;
     expPill: number;
@@ -226,7 +392,7 @@ export class PlayerStore {
         this.state.maxClearedStage = stageId;
         this.state.currentStage = Math.min(STAGE_CONFIGS.length, stageId + 1);
       }
-      this.persist();
+      this.persist(true);
       return {
         gold: stage.rewardGold,
         expPill: stage.rewardExpPill,
@@ -242,7 +408,7 @@ export class PlayerStore {
     const expPill = Math.round(stage.rewardExpPill * ratio);
     this.state.gold += gold;
     this.state.expPill += expPill;
-    this.persist();
+    this.persist(true);
     return { gold, expPill, stone: 0, gem: 0, firstClear: false };
   }
 }

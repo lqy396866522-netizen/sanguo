@@ -164,16 +164,123 @@ export interface StageConfig {
 // 局外存档与 V2 阵营羁绊类型
 // ============================================================
 
+export type SkillPointTarget = 'basic' | 'skill' | 'ult' | 'passive';
+
 export interface HeroSaveState {
   id: string;
   level: number;
   tier: number;
   stars: number;
-  shards: number;
+  shards: number; // V1 兼容镜像，同步 souls[`soul_${id}`]
+  skillLv?: { basic: number; skill: number; ult: number; passive: number };
+  skillPointTarget?: SkillPointTarget;
+  isNew?: boolean;
+}
+
+export interface PlayerProfileSave {
+  name: string;
+  avatar: string;
+  nobility: number;
+  vip: number;
+  vipExp: number;
+  renamedCount: number;
+}
+
+export interface LineupPreset {
+  name: string;
+  heroIds: string[];
+}
+
+export interface StageSaveData {
+  highestCleared: number;
+  currentSelected: number;
+  stars: Record<string, 1 | 2 | 3>;
+  cleared: Record<string, boolean>;
+  chapterChestClaimed: Record<string, boolean>;
+  sweepUsedToday: number;
+  repeatClearToday: number;
+}
+
+export interface GachaPoolSaveState {
+  pulls: number;
+  sinceSSR: number;
+  destinyHeroId?: string;
+}
+
+export interface GachaSaveData {
+  level: number;
+  exp: number;
+  totalPulls: number;
+  freeUsedDayKey: number;
+  skipAnim: boolean;
+  pools: Record<string, GachaPoolSaveState>;
+  milestoneClaimed: number[];
+  levelRewardClaimed: number[];
+}
+
+export interface IdleSaveData {
+  lastClaimAt: number;
+  fastAdUsedToday: number;
+  fastGemUsedToday: number;
+}
+
+export interface WallSaveData {
+  lv: number;
+  traps: (string | null)[];
+}
+
+export interface TasksSaveData {
+  guideStep: number;
+  guideTaskIdx: number;
+  daily: Record<string, number>;
+}
+
+export interface PlayerSettings {
+  music: boolean;
+  sfx: boolean;
+  vibrate: boolean;
+  powerSave: boolean;
+  speed: 1 | 2 | 3;
+  autoBattle: boolean;
+  autoPerk: boolean;
+  autoUlt: boolean;
+  heroViewMode: 'list' | 'grid';
+  collapseLeftEvents: boolean;
+  collapsePerkPanel: boolean;
+}
+
+export interface DailySaveData {
+  dayKey: number;
+  resetAt: number;
+  adCounts: Record<string, number>;
+  skipConfirmKeys: string[];
 }
 
 export interface PlayerSaveData {
   version: number;
+  // ---- V2 核心元数据 ----
+  uid?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  lastLoginAt?: number;
+  lastActiveAt?: number;
+  checksum?: string;
+
+  // ---- V2 全量结构化数据（全面采纳 V1 口径） ----
+  profile?: PlayerProfileSave;
+  resources?: Record<string, number>;
+  souls?: Record<string, number>;
+  lineups?: { current: number; presets: LineupPreset[] };
+  stage?: StageSaveData;
+  gacha?: GachaSaveData;
+  idle?: IdleSaveData;
+  wall?: WallSaveData;
+  tasks?: TasksSaveData;
+  bag?: Record<string, number>;
+  settings?: PlayerSettings;
+  daily?: DailySaveData;
+
+  // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
   gem: number;
   expPill: number;

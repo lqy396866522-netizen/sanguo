@@ -37,6 +37,9 @@ export class GameApp extends Component {
   private activeTab: MainTab = 'hall';
   private activeView: { destroy: () => void } | null = null;
   private battleNode: Node | null = null;
+  private modalLayer!: Node;
+  private unsubLifecycle: (() => void) | null = null;
+  private visHandler: (() => void) | null = null;
 
   protected onLoad(): void {
     view.setDesignResolutionSize(DESIGN_W, DESIGN_H, ResolutionPolicy.SHOW_ALL);
@@ -50,11 +53,159 @@ export class GameApp extends Component {
 
     this.pageLayer = createNode('PageLayer', DESIGN_W, DESIGN_H, this.node, 0, 0);
     this.navBar = createNode('BottomNav', DESIGN_W, 120, this.node, 0, -607);
+    this.modalLayer = createNode('ModalLayer', DESIGN_W, DESIGN_H, this.node, 0, 0);
     this.toastLayer = createNode('ToastLayer', DESIGN_W, DESIGN_H, this.node, 0, 0);
+
+    this.bindAppLifecycle();
 
     this.renderNavBar();
     this.switchTab('hall');
     AudioManager.inst.playBgm('bgm_hall');
+
+    // 启动读档异常/回滚提示
+    if (this.store.loadStatus === 'recovered_from_backup') {
+      showToast(this.toastLayer, '已为您自动恢复最近一次安全存档');
+    } else if (this.store.loadStatus === 'corrupted') {
+      this.showSaveCorruptedModal();
+    } else if (this.store.timeRollbackDetected) {
+      showToast(this.toastLayer, '检测到系统时间异常，本次离线收益暂不发放');
+    }
+  }
+
+  protected onDestroy(): void {
+    this.unsubLifecycle?.();
+    if (this.visHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.visHandler);
+    }
+  }
+
+  private bindAppLifecycle(): void {
+    this.unsubLifecycle = this.store.onLifecycle((evt) => {
+      if (evt === 'time_rollback') {
+        showToast(this.toastLayer, '检测到系统时间异常，本次离线收益暂不发放');
+      } else if (evt === 'storage_full') {
+        showToast(this.toastLayer, '本地存储空间不足，请清理微信缓存');
+      } else if (evt === 'app_show' && !this.battleNode && this.activeTab === 'hall' && this.activeView) {
+        (this.activeView as HallView).render();
+      }
+    });
+
+    const g = globalThis as unknown as {
+      wx?: { onHide?: (cb: () => void) => void; onShow?: (cb: () => void) => void };
+    };
+    if (g.wx?.onHide) g.wx.onHide(() => this.store.onAppHide());
+    if (g.wx?.onShow) g.wx.onShow(() => this.store.onAppShow());
+
+    if (typeof document !== 'undefined') {
+      this.visHandler = () => {
+        if (document.hidden) this.store.onAppHide();
+        else this.store.onAppShow();
+      };
+      document.addEventListener('visibilitychange', this.visHandler);
+    }
+  }
+
+  /** 存档双档均损坏时的强制模态兜底弹窗（【重试读取】/【重置新档】+ 二次确认） */
+  private showSaveCorruptedModal(): void {
+    this.modalLayer.removeAllChildren();
+    const mask = createNode('CorruptMask', DESIGN_W, DESIGN_H, this.modalLayer, 0, 0);
+    drawBox(mask, DESIGN_W, DESIGN_H, '#000000', 0, undefined, 0, 195);
+    mask.on(Node.EventType.TOUCH_END, () => {
+      /* 强制弹窗点遮罩不可关闭 */
+    });
+
+    const panel = createNode('CorruptPanel', 560, 340, mask, 0, 20);
+    drawBox(panel, 560, 340, '#2B1B12', 16, '#D4A36A', 3, 248);
+
+    createLabel('存档读取异常', 32, '#FEF08A', panel, 0, 118, 480, Label.HorizontalAlign.CENTER, '#2B1408', 3, true);
+    createLabel(
+      '本地主存档与备份均受损，请尝试重新读取或重置新档。',
+      22,
+      '#F8FAFC',
+      panel,
+      0,
+      36,
+      480,
+      Label.HorizontalAlign.CENTER,
+      '#2B1408',
+      2,
+    );
+
+    let lockedUntil = 0;
+    const retryBtn = createNode('BtnRetry', 210, 68, panel, -125, -96);
+    retryBtn.addComponent(ButtonFX);
+    drawBox(retryBtn, 210, 68, '#D97706', 12, '#FEF08A', 2);
+    createLabel('重试读取', 24, '#FFFFFF', retryBtn, 0, 0, 190, Label.HorizontalAlign.CENTER, '#361A0B', 3, true);
+    retryBtn.on(Node.EventType.TOUCH_END, () => {
+      if (Date.now() < lockedUntil) return;
+      lockedUntil = Date.now() + 300;
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      if (this.store.reloadFromRepo()) {
+        this.modalLayer.removeAllChildren();
+        this.switchTab('hall');
+        showToast(this.toastLayer, '存档读取成功');
+      } else {
+        showToast(this.toastLayer, '仍无法读取本地存档，请尝试重置或联系客服');
+      }
+    });
+
+    const resetBtn = createNode('BtnReset', 210, 68, panel, 125, -96);
+    resetBtn.addComponent(ButtonFX);
+    drawBox(resetBtn, 210, 68, '#991B1B', 12, '#FCA5A5', 2);
+    createLabel('重置新档', 24, '#FFFFFF', resetBtn, 0, 0, 190, Label.HorizontalAlign.CENTER, '#361A0B', 3, true);
+    resetBtn.on(Node.EventType.TOUCH_END, () => {
+      if (Date.now() < lockedUntil) return;
+      lockedUntil = Date.now() + 300;
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      this.showResetConfirmModal();
+    });
+  }
+
+  private showResetConfirmModal(): void {
+    const confirmMask = createNode('ResetConfirmMask', DESIGN_W, DESIGN_H, this.modalLayer, 0, 0);
+    drawBox(confirmMask, DESIGN_W, DESIGN_H, '#000000', 0, undefined, 0, 160);
+    confirmMask.on(Node.EventType.TOUCH_END, () => confirmMask.destroy());
+
+    const box = createNode('ConfirmBox', 500, 290, confirmMask, 0, 20);
+    drawBox(box, 500, 290, '#2B1B12', 14, '#FCA5A5', 2.5, 252);
+    box.on(Node.EventType.TOUCH_END, (e: { propagationStopped: boolean }) => {
+      e.propagationStopped = true;
+    });
+
+    createLabel('确认重置新档？', 28, '#FCA5A5', box, 0, 96, 440, Label.HorizontalAlign.CENTER, '#2B1408', 3, true);
+    createLabel(
+      '重置将清空当前设备本地进度且不可恢复，确定继续？',
+      21,
+      '#F8FAFC',
+      box,
+      0,
+      20,
+      440,
+      Label.HorizontalAlign.CENTER,
+      '#2B1408',
+      2,
+    );
+
+    const cancelBtn = createNode('BtnCancel', 180, 62, box, -108, -82);
+    cancelBtn.addComponent(ButtonFX);
+    drawBox(cancelBtn, 180, 62, '#475569', 10, '#CBD5E1', 2);
+    createLabel('取消', 23, '#FFFFFF', cancelBtn, 0, 0, 160, Label.HorizontalAlign.CENTER, '#1E293B', 2.5, true);
+    cancelBtn.on(Node.EventType.TOUCH_END, () => {
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      confirmMask.destroy();
+    });
+
+    const okBtn = createNode('BtnConfirmReset', 180, 62, box, 108, -82);
+    okBtn.addComponent(ButtonFX);
+    drawBox(okBtn, 180, 62, '#B91C1C', 10, '#FECACA', 2);
+    createLabel('确认重置', 23, '#FFFFFF', okBtn, 0, 0, 160, Label.HorizontalAlign.CENTER, '#361A0B', 2.5, true);
+    okBtn.on(Node.EventType.TOUCH_END, () => {
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      this.store.resetToFreshSave();
+      this.modalLayer.removeAllChildren();
+      this.switchTab('hall');
+      showToast(this.toastLayer, '已为您创建全新存档');
+    });
   }
 
   private renderNavBar(): void {
