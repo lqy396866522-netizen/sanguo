@@ -314,7 +314,16 @@ export class GameApp extends Component {
         onToast: toast,
       });
     } else if (tab === 'team') {
-      this.activeView = new HeroTeamView(this.pageLayer, this.store, toast);
+      this.activeView = new HeroTeamView(this.pageLayer, this.store, {
+        onToast: toast,
+        modalQueue: this.modalQueue,
+        redDot: this.redDot,
+        onRoute: (target) => {
+          if (target === 'gacha' || target === 'gacha_shop') this.switchTab('gacha');
+          else if (target === 'hall_idle' || target === 'hall_stage' || target === 'hall_sweep') this.switchTab('hall');
+          else toast('该功能将在后续里程碑开放');
+        },
+      });
     } else if (tab === 'gacha') {
       this.activeView = new GachaView(this.pageLayer, this.store, toast);
     }

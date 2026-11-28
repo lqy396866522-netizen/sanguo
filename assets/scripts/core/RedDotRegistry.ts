@@ -95,7 +95,7 @@ export function createP0RedDotSystem(store: PlayerStore): {
         const hs = s.heroes[hid];
         if (!hs || needsTierBreakthrough(hs)) continue;
         const cost = getHeroLevelUpCost(hs.level);
-        if (coin >= cost.gold && food >= cost.expPill) count += 1;
+        if (coin >= cost.coin && food >= cost.food) count += 1;
       }
       return count;
     },
@@ -113,7 +113,7 @@ export function createP0RedDotSystem(store: PlayerStore): {
         const hs = s.heroes[hid];
         if (!hs || !needsTierBreakthrough(hs)) continue;
         const cost = getTierBreakCost(hs.tier);
-        if (coin >= cost.gold && tierToken >= cost.stone) count += 1;
+        if (coin >= cost.coin && tierToken >= cost.tierToken) count += 1;
       }
       return count;
     },

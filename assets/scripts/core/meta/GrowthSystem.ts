@@ -1,26 +1,84 @@
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
-import type { HeroSaveState, PlayerSaveData, TeamBondSummary } from '../types.ts';
+import type { HeroSaveState, PlayerSaveData, Rarity, TeamBondSummary } from '../types.ts';
 
-export const STAR_UP_SHARD_COSTS = [20, 40, 80, 120]; // 1->2, 2->3, 3->4, 4->5
+export const STAR_UP_SHARD_COSTS = [20, 40, 80, 120]; // 兼容旧升星接口，05 号任务升级三魂升星
 export const MAX_HERO_STARS = 5;
 export const IDLE_MAX_MINUTES = 12 * 60; // 挂机累计上限 12 小时
 
-/** 计算英雄当前有效攻击力（含等级、进阶、星级） */
+export const HERO_SYNTH_SOUL_COSTS: Record<Rarity, number> = {
+  R: 20,
+  SR: 40,
+  SSR: 80,
+};
+
+const STAR_MULTIPLIERS = [1.0, 1.25, 1.6, 2.05, 2.6];
+const TIER_TOKEN_COSTS = [10, 20, 35, 55, 80];
+
+/** V1 英雄等级上限：0 阶 20 级，每进阶 +10 级 */
+export function getHeroMaxLevel(tier: number): number {
+  return 20 + Math.max(0, Math.floor(tier)) * 10;
+}
+
+/** 进阶质变节点说明（3/6/9/12+ 阶） */
+export function getTierUnlockDesc(tier: number): string | null {
+  if (tier === 3) return '解锁英雄专属被动天赋！';
+  if (tier === 6) return '主动技获得额外强化效果！';
+  if (tier === 9) return '终极必杀技能范围 +15%！';
+  if (tier >= 12) return '终局突破：属性成长额外 +3%！';
+  return null;
+}
+
+function getRarityBaseFactor(rarity: Rarity): number {
+  if (rarity === 'SSR') return 1.25;
+  if (rarity === 'R') return 0.85;
+  return 1.0;
+}
+
+function getStarMult(stars: number): number {
+  const s = Math.max(1, Math.floor(stars));
+  if (s <= STAR_MULTIPLIERS.length) return STAR_MULTIPLIERS[s - 1];
+  return 2.6 + (s - 5) * 0.3;
+}
+
+function getTierBonus(tier: number): number {
+  const t = Math.max(0, Math.floor(tier));
+  return 1 + 0.02 * t + (t >= 12 ? 0.03 * (t - 11) : 0);
+}
+
+/** 计算英雄当前有效攻击力（V1 公式，含等级、星级、阶位） */
 export function calcHeroAtk(save: HeroSaveState): number {
   const cfg = HERO_MAP[save.id];
   if (!cfg) return 40;
-  const lvPart = cfg.baseAtk + (save.level - 1) * cfg.atkGrowth;
-  const tierMult = 1 + save.tier * 0.22;
-  const starMult = 1 + (save.stars - 1) * 0.18;
-  return Math.round(lvPart * tierMult * starMult);
+  const lvPart = 1 + 0.08 * Math.max(0, save.level - 1);
+  return Math.round(cfg.baseAtk * lvPart * getStarMult(save.stars) * getTierBonus(save.tier));
 }
 
-/** 计算单个英雄战力估值 */
+/** 计算英雄当前守护值（V1 公式：SR 基础 40，SSR ×1.25，R ×0.85，折算城墙血量） */
+export function calcHeroGuard(save: HeroSaveState): number {
+  const cfg = HERO_MAP[save.id];
+  if (!cfg) return 30;
+  const baseGuard = Math.round(40 * getRarityBaseFactor(cfg.rarity));
+  const lvPart = 1 + 0.08 * Math.max(0, save.level - 1);
+  return Math.round(baseGuard * lvPart * getStarMult(save.stars) * getTierBonus(save.tier));
+}
+
+/** 计算单个英雄战力（V1 5.2 公式：(ATK×3 + GUARD) × (1 + 0.04×(技能总和-4))） */
 export function calcHeroPower(save: HeroSaveState): number {
   const cfg = HERO_MAP[save.id];
   if (!cfg) return 0;
-  const rarityWeight = cfg.rarity === 'SSR' ? 1.28 : cfg.rarity === 'SR' ? 1.12 : 1.0;
-  return Math.round(calcHeroAtk(save) * (3.2 + save.stars * 0.45) * rarityWeight);
+  const slv = save.skillLv ?? { basic: 1, skill: 1, ult: 1, passive: 1 };
+  const skillSum = slv.basic + slv.skill + slv.ult + slv.passive;
+  const skillMult = 1 + 0.04 * Math.max(0, skillSum - 4);
+  return Math.round((calcHeroAtk(save) * 3 + calcHeroGuard(save)) * skillMult);
+}
+
+/** 计算全部已拥有英雄的总等级（用于门客总等级条与门客大师） */
+export function calcTotalHeroLevel(save: PlayerSaveData): number {
+  let sum = 0;
+  for (const hs of Object.values(save.heroes ?? {})) {
+    sum += Math.max(1, Math.floor(hs.level || 1));
+  }
+  return sum;
 }
 
 /** 计算当前 5 人编队总战力（含 V2 阵营羁绊与城墙加成） */
@@ -30,30 +88,46 @@ export function calcTeamPower(save: PlayerSaveData, bonds: TeamBondSummary): num
     const hs = save.heroes[id];
     if (hs) sum += calcHeroPower(hs);
   }
-  const bondBonus = 1 + bonds.activations.length * 0.12 + bonds.generalCritRate + bonds.immortalSkillCdReduce;
-  const wallBonus = save.wallLevel * 24;
+  const bondBonus = 1 + bonds.activations.length * 0.06 + bonds.generalCritRate * 0.5 + bonds.immortalSkillCdReduce * 0.5;
+  const wallBonus = save.wallLevel * 50;
   return Math.round(sum * bondBonus + wallBonus);
 }
 
-/** 英雄升级消耗 */
-export function getHeroLevelUpCost(level: number): { gold: number; expPill: number } {
-  return {
-    gold: Math.round(60 * Math.pow(1.16, level - 1)),
-    expPill: Math.round(10 + (level - 1) * 6),
-  };
+/** V1 英雄升级消耗（coin = round(40 × L^1.6), food = round(coin × 0.5)，保留 gold/expPill 兼容字段） */
+export function getHeroLevelUpCost(level: number): {
+  coin: number;
+  food: number;
+  gold: number;
+  expPill: number;
+} {
+  const lv = Math.max(1, Math.floor(level));
+  const coin = Math.round(40 * Math.pow(lv, 1.6));
+  const food = Math.round(coin * 0.5);
+  return { coin, food, gold: coin, expPill: food };
 }
 
-/** 是否需要进阶突破（每 10 级卡一次阶，如 10级/tier0 -> 进阶到 tier1） */
+/** 是否达到当前阶位等级上限，需要进阶突破（maxLv = 20 + 10 × tier） */
 export function needsTierBreakthrough(save: HeroSaveState): boolean {
-  return save.level >= (save.tier + 1) * 10;
+  return save.level >= getHeroMaxLevel(save.tier);
 }
 
-/** 进阶消耗 */
-export function getTierBreakCost(tier: number): { gold: number; stone: number } {
-  return {
-    gold: Math.round(350 * Math.pow(1.65, tier)),
-    stone: Math.round(12 * Math.pow(1.5, tier)),
-  };
+/** V1 进阶消耗（将符 + 铜钱 = 当前上限级升级铜钱 × 10，保留 gold/stone 兼容字段） */
+export function getTierBreakCost(tier: number): {
+  coin: number;
+  tierToken: number;
+  gold: number;
+  stone: number;
+} {
+  const t = Math.max(0, Math.floor(tier));
+  const tierToken = t < TIER_TOKEN_COSTS.length ? TIER_TOKEN_COSTS[t] : 80 + (t - 4) * 30;
+  const maxLv = getHeroMaxLevel(t);
+  const coin = getHeroLevelUpCost(maxLv).coin * 10;
+  return { coin, tierToken, gold: coin, stone: tierToken };
+}
+
+/** 获取未拥有英雄魂合成所需本体魂数量 */
+export function getHeroSynthSoulCost(rarity: Rarity): number {
+  return HERO_SYNTH_SOUL_COSTS[rarity];
 }
 
 /** 升星所需碎片（已满星返回 null） */

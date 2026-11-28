@@ -78,15 +78,14 @@ test('抽卡系统：10连小保底必出SR+，50抽大保底必出SSR', () => {
   assert.equal(save.pitySsrCount, 0);
 });
 
-test('局外养成与挂机收益：升级、10级进阶突破、升星、城墙强化与12小时上限', () => {
+test('局外养成与挂机收益：升级、20级进阶突破、升星、城墙强化与12小时上限', () => {
   const store = new PlayerStore(new MemoryRepo());
-  store.data.gold = 500000;
-  store.data.expPill = 50000;
-  store.data.stone = 500;
+  store.resources.add({ coin: 500000, food: 500000, tier_token: 500 }, 'test_rich');
 
   const targetId = store.data.team[0];
   const atk1 = calcHeroAtk(store.data.heroes[targetId]);
-  for (let i = 0; i < 9; i++) assert.equal(store.upgradeHero(targetId).ok, true);
+  // V1 0 阶上限为 20 级：连升 19 次到 Lv.20，第 20 次触发进阶至 +1 阶
+  for (let i = 0; i < 19; i++) assert.equal(store.upgradeHero(targetId).ok, true);
   assert.equal(store.upgradeHero(targetId).ok, true);
   assert.equal(store.data.heroes[targetId].tier, 1);
   assert.ok(calcHeroAtk(store.data.heroes[targetId]) > atk1 * 2);

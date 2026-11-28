@@ -8,8 +8,10 @@ import {
   calcTeamPower,
   calcWallStats,
   getHeroLevelUpCost,
+  getHeroSynthSoulCost,
   getStarUpShardCost,
   getTierBreakCost,
+  getTierUnlockDesc,
   needsTierBreakthrough,
 } from '../core/meta/GrowthSystem.ts';
 import { SeededRng } from '../core/SeededRng.ts';
@@ -324,32 +326,122 @@ export class PlayerStore {
     this.persist(false);
   }
 
-  /** 英雄升级或进阶突破 */
-  upgradeHero(heroId: string): { ok: boolean; message: string } {
+  /** 英雄升级或进阶突破（V1 原子扣费：铜钱+粮草 / 铜钱+将符） */
+  upgradeHero(heroId: string): {
+    ok: boolean;
+    message: string;
+    action?: 'level' | 'tier';
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+    tierUnlockNote?: string | null;
+  } {
     const hs = this.state.heroes[heroId];
     if (!hs) return { ok: false, message: '未拥有该英雄' };
 
     if (needsTierBreakthrough(hs)) {
       const cost = getTierBreakCost(hs.tier);
-      if (this.state.gold < cost.gold || this.state.stone < cost.stone) {
-        return { ok: false, message: `进阶需要 ${cost.gold} 铜钱与 ${cost.stone} 进阶石` };
+      const spend = this.resources.spend(
+        { coin: cost.coin, tier_token: cost.tierToken },
+        `hero_tier_${heroId}`,
+        true,
+      );
+      if (!spend.ok) {
+        return {
+          ok: false,
+          action: 'tier',
+          message: `进阶需要 ${cost.coin} 铜钱与 ${cost.tierToken} 将符`,
+          missingId: spend.missingId,
+          currentAmount: spend.currentAmount,
+          requiredAmount: spend.requiredAmount,
+        };
       }
-      this.state.gold -= cost.gold;
-      this.state.stone -= cost.stone;
       hs.tier += 1;
+      const tierUnlockNote = getTierUnlockDesc(hs.tier);
       this.persist(true);
-      return { ok: true, message: `进阶成功！当前 ${hs.tier} 阶` };
+      return {
+        ok: true,
+        action: 'tier',
+        tierUnlockNote,
+        message: `进阶成功！当前 +${hs.tier} 阶`,
+      };
     }
 
     const cost = getHeroLevelUpCost(hs.level);
-    if (this.state.gold < cost.gold || this.state.expPill < cost.expPill) {
-      return { ok: false, message: `升级需要 ${cost.gold} 铜钱与 ${cost.expPill} 经验丹` };
+    const spend = this.resources.spend(
+      { coin: cost.coin, food: cost.food },
+      `hero_lv_${heroId}`,
+      false,
+    );
+    if (!spend.ok) {
+      return {
+        ok: false,
+        action: 'level',
+        message: `升级需要 ${cost.coin} 铜钱与 ${cost.food} 粮草`,
+        missingId: spend.missingId,
+        currentAmount: spend.currentAmount,
+        requiredAmount: spend.requiredAmount,
+      };
     }
-    this.state.gold -= cost.gold;
-    this.state.expPill -= cost.expPill;
     hs.level += 1;
     this.persist(false);
-    return { ok: true, message: `升级至 Lv.${hs.level}` };
+    return { ok: true, action: 'level', message: `升级至 Lv.${hs.level}` };
+  }
+
+  /** 未拥有英雄魂合成（R=20 / SR=40 / SSR=80 本体魂，关键操作立即落盘） */
+  synthesizeHero(heroId: string): {
+    ok: boolean;
+    message: string;
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+  } {
+    const cfg = HERO_MAP[heroId];
+    if (!cfg) return { ok: false, message: '未知英雄' };
+    if (this.state.heroes[heroId]) return { ok: false, message: '已拥有该英雄' };
+
+    const need = getHeroSynthSoulCost(cfg.rarity);
+    const soulKey = `soul_${heroId}`;
+    const spend = this.resources.spend({ [soulKey]: need }, `hero_synth_${heroId}`, true);
+    if (!spend.ok) {
+      return {
+        ok: false,
+        message: `${cfg.name}魂不足（${spend.currentAmount ?? 0}/${need}）`,
+        missingId: soulKey,
+        currentAmount: spend.currentAmount,
+        requiredAmount: need,
+      };
+    }
+
+    this.state.heroes[heroId] = {
+      id: heroId,
+      level: 1,
+      tier: 0,
+      stars: 1,
+      shards: this.resources.get(soulKey),
+      skillLv: { basic: 1, skill: 1, ult: 1, passive: 1 },
+      skillPointTarget: 'ult',
+      isNew: true,
+    };
+    this.persist(true);
+    return { ok: true, message: `合成成功！获得新门客【${cfg.name}】` };
+  }
+
+  /** 持久化门客页视图模式（列表 / 网格） */
+  setHeroViewMode(mode: 'list' | 'grid'): void {
+    if (!this.state.settings) return;
+    if (this.state.settings.heroViewMode === mode) return;
+    this.state.settings.heroViewMode = mode;
+    this.persist(false);
+  }
+
+  /** 消除新英雄「新」红点 */
+  markHeroSeen(heroId: string): void {
+    const hs = this.state.heroes[heroId];
+    if (hs && hs.isNew) {
+      hs.isNew = false;
+      this.persist(false);
+    }
   }
 
   /** 英雄升星（关键操作同步立即落盘） */
