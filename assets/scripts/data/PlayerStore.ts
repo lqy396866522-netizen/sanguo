@@ -4,15 +4,17 @@ import { evaluateTeamBonds } from '../core/meta/BondSystem.ts';
 import { performGacha } from '../core/meta/GachaSystem.ts';
 import {
   calcHeroAtk,
+  calcHeroPower,
   calcIdleRewards,
   calcTeamPower,
   calcWallStats,
   getHeroLevelUpCost,
   getHeroSynthSoulCost,
-  getStarUpShardCost,
+  getStarUpSoulCost,
   getTierBreakCost,
   getTierUnlockDesc,
   needsTierBreakthrough,
+  previewBatchUpgrade,
 } from '../core/meta/GrowthSystem.ts';
 import { SeededRng } from '../core/SeededRng.ts';
 import { ResourceManager } from '../core/ResourceManager.ts';
@@ -21,6 +23,7 @@ import type {
   GachaPullItem,
   HeroSaveState,
   PlayerSaveData,
+  SkillPointTarget,
   TeamBondSummary,
 } from '../core/types.ts';
 import type { IRepository, LoadSaveResult } from './IRepository.ts';
@@ -444,17 +447,134 @@ export class PlayerStore {
     }
   }
 
-  /** 英雄升星（关键操作同步立即落盘） */
-  starUpHero(heroId: string): { ok: boolean; message: string } {
+  /** 一键升级至当前阶位上限或资源耗尽（V1 UPG-05） */
+  batchUpgradeHero(heroId: string): {
+    ok: boolean;
+    message: string;
+    levelsGained: number;
+    toLv: number;
+    totalCoin: number;
+    totalFood: number;
+  } {
     const hs = this.state.heroes[heroId];
-    if (!hs) return { ok: false, message: '未拥有该英雄' };
-    const need = getStarUpShardCost(hs.stars);
-    if (need === null) return { ok: false, message: '已达最高星级' };
-    if (hs.shards < need) return { ok: false, message: `碎片不足（${hs.shards}/${need}）` };
-    hs.shards -= need;
+    if (!hs) return { ok: false, message: '未拥有该英雄', levelsGained: 0, toLv: 0, totalCoin: 0, totalFood: 0 };
+    const plan = previewBatchUpgrade(hs, this.resources.get('coin'), this.resources.get('food'));
+    if (plan.levelsGained <= 0) {
+      return {
+        ok: false,
+        message: needsTierBreakthrough(hs) ? '已达当前阶位上限，请先进阶' : '铜钱或粮草不足',
+        levelsGained: 0,
+        toLv: hs.level,
+        totalCoin: 0,
+        totalFood: 0,
+      };
+    }
+    const spend = this.resources.spend(
+      { coin: plan.totalCoin, food: plan.totalFood },
+      `hero_batch_lv_${heroId}`,
+      false,
+    );
+    if (!spend.ok) {
+      return { ok: false, message: '资源不足', levelsGained: 0, toLv: hs.level, totalCoin: 0, totalFood: 0 };
+    }
+    hs.level = plan.toLv;
+    this.persist(false);
+    return {
+      ok: true,
+      message: `一键升级成功！Lv.${plan.fromLv} → Lv.${plan.toLv}`,
+      levelsGained: plan.levelsGained,
+      toLv: plan.toLv,
+      totalCoin: plan.totalCoin,
+      totalFood: plan.totalFood,
+    };
+  }
+
+  /** 循环切换升星技能点分配目标（STAR-06：普攻 -> 主动 -> 大招 -> 被动） */
+  cycleHeroSkillPointTarget(heroId: string): SkillPointTarget | null {
+    const hs = this.state.heroes[heroId];
+    if (!hs) return null;
+    const order: SkillPointTarget[] = ['basic', 'skill', 'ult', 'passive'];
+    const cur = hs.skillPointTarget ?? 'ult';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    hs.skillPointTarget = next;
+    this.persist(false);
+    return next;
+  }
+
+  /** 英雄三魂升星（本体魂 + 阵营魂 + 万能魂，技能点 +1，关键操作立即落盘） */
+  starUpHero(heroId: string): {
+    ok: boolean;
+    message: string;
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+    upgradedSkill?: SkillPointTarget;
+  } {
+    const hs = this.state.heroes[heroId];
+    const cfg = HERO_MAP[heroId];
+    if (!hs || !cfg) return { ok: false, message: '未拥有该英雄' };
+    const cost = getStarUpSoulCost(hs.stars);
+    if (!cost) return { ok: false, message: '已达最高星级' };
+
+    const soulKey = `soul_${heroId}`;
+    const facKey = `faction_soul_${cfg.faction}`;
+    const spend = this.resources.spend(
+      { [soulKey]: cost.heroSoul, [facKey]: cost.factionSoul, any_soul: cost.anySoul },
+      `hero_star_${heroId}`,
+      true,
+    );
+    if (!spend.ok) {
+      return {
+        ok: false,
+        message: '升星魂材料不足',
+        missingId: spend.missingId,
+        currentAmount: spend.currentAmount,
+        requiredAmount: spend.requiredAmount,
+      };
+    }
+
     hs.stars += 1;
+    hs.shards = this.resources.get(soulKey);
+    if (!hs.skillLv) hs.skillLv = { basic: 1, skill: 1, ult: 1, passive: 1 };
+    const target: SkillPointTarget = hs.skillPointTarget ?? 'ult';
+    hs.skillLv[target] += 1;
     this.persist(true);
-    return { ok: true, message: `升星成功！当前 ${hs.stars} 星` };
+    return {
+      ok: true,
+      upgradedSkill: target,
+      message: `升星成功！当前 ★${hs.stars}，技能等级 +1`,
+    };
+  }
+
+  /** 批量升星（BST-05：按已上阵优先、战力降序依次升星；共享魂不足自动安全跳过） */
+  batchStarUpHeroes(heroIds: string[]): {
+    succeeded: Array<{ heroId: string; newStar: number; skillTarget: SkillPointTarget }>;
+    skipped: string[];
+  } {
+    const unique = Array.from(new Set(heroIds)).filter((id) => Boolean(this.state.heroes[id]));
+    unique.sort((a, b) => {
+      const depA = this.state.team.includes(a) ? 1 : 0;
+      const depB = this.state.team.includes(b) ? 1 : 0;
+      if (depA !== depB) return depB - depA;
+      return calcHeroPower(this.state.heroes[b]) - calcHeroPower(this.state.heroes[a]);
+    });
+
+    const succeeded: Array<{ heroId: string; newStar: number; skillTarget: SkillPointTarget }> = [];
+    const skipped: string[] = [];
+
+    for (const id of unique) {
+      const res = this.starUpHero(id);
+      if (res.ok && res.upgradedSkill) {
+        succeeded.push({
+          heroId: id,
+          newStar: this.state.heroes[id].stars,
+          skillTarget: res.upgradedSkill,
+        });
+      } else {
+        skipped.push(id);
+      }
+    }
+    return { succeeded, skipped };
   }
 
   /** 城墙强化 */

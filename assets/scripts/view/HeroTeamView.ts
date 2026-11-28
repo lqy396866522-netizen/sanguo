@@ -19,6 +19,8 @@ import type { PlayerStore } from '../data/PlayerStore.ts';
 import { ButtonFX } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
+import { BatchStarPopup } from './BatchStarPopup';
+import { HeroDetailView } from './HeroDetailView';
 import type { ModalQueue } from './ModalQueue';
 import {
   bindLongPressRepeat,
@@ -62,6 +64,8 @@ export class HeroTeamView {
 
   private selectedHeroId: string | null = null;
   private synthHeroId: string | null = null;
+  private detailView: HeroDetailView | null = null;
+  private batchStarPopup: BatchStarPopup | null = null;
   private factionFilter: FactionFilter = 'all';
   private sortKey: SortKey = 'power';
   private onlyUpgradable = false;
@@ -92,10 +96,49 @@ export class HeroTeamView {
     }
 
     if (this.selectedHeroId) {
-      this.renderHeroModal(this.selectedHeroId);
+      this.openHeroDetail(this.selectedHeroId);
     } else if (this.synthHeroId) {
       this.renderSynthModal(this.synthHeroId);
     }
+  }
+
+  private openHeroDetail(heroId: string): void {
+    this.detailView?.destroy();
+    const order = this.getFilteredHeroes(false).map((c) => c.id);
+    this.detailView = new HeroDetailView(this.root.parent ?? this.root, this.store, {
+      heroOrder: order.length > 0 ? order : Object.keys(this.store.data.heroes),
+      initialHeroId: heroId,
+      onToast: this.deps.onToast,
+      modalQueue: this.deps.modalQueue,
+      onRoute: (t) => {
+        this.selectedHeroId = null;
+        this.detailView?.destroy();
+        this.detailView = null;
+        this.deps.onRoute?.(t);
+      },
+      onOpenBatchStar: () => this.openBatchStarPopup(),
+      onClose: () => {
+        this.selectedHeroId = null;
+        this.detailView?.destroy();
+        this.detailView = null;
+        this.render();
+      },
+    });
+  }
+
+  private openBatchStarPopup(): void {
+    this.batchStarPopup?.destroy();
+    this.batchStarPopup = new BatchStarPopup(
+      this.root.parent ?? this.root,
+      this.store,
+      this.deps.onToast,
+      () => {
+        this.batchStarPopup = null;
+        if (this.detailView) this.detailView.render();
+        this.render();
+      },
+      this.deps.modalQueue,
+    );
   }
 
   /** 1. 顶部 5 人上阵编队栏 */
@@ -198,7 +241,7 @@ export class HeroTeamView {
           if (this.store.data.maxClearedStage < 2) {
             this.deps.onToast('通关 1-2 后开启升星功能');
           } else {
-            this.deps.onToast('批量升星将在 M1-05 开放');
+            this.openBatchStarPopup();
           }
         },
       },
@@ -767,11 +810,27 @@ export class HeroTeamView {
     }, 20);
 
     const starCost = getStarUpShardCost(hs.stars);
-    const starLabel = starCost === null ? '已满星' : `升星 (${hs.shards}/${starCost}魂)`;
+    const soulNow = this.store.resources.get(`soul_${heroId}`);
+    const starLabel = starCost === null ? '已满星' : `升星 (${soulNow}/${starCost}魂)`;
     createButton(starLabel, 260, 62, '#B45309', '#FDE047', box, 145, -162, () => {
       const res = this.store.starUpHero(heroId);
-      if (res.ok) AudioManager.inst.playSfx('sfx_victory', 0.75);
-      this.deps.onToast(res.message);
+      if (res.ok) {
+        AudioManager.inst.playSfx('sfx_victory', 0.75);
+        this.deps.onToast(res.message);
+        this.render();
+        return;
+      }
+      if (res.missingId && this.deps.modalQueue) {
+        this.deps.modalQueue.showResourceShortage({
+          resourceId: res.missingId,
+          currentAmount: res.currentAmount ?? 0,
+          requiredAmount: res.requiredAmount ?? 0,
+          maxClearedStage: this.store.data.maxClearedStage,
+          onRoute: (target) => this.deps.onRoute?.(target),
+        });
+      } else {
+        this.deps.onToast(res.message);
+      }
       this.render();
     }, 20);
 
@@ -799,6 +858,8 @@ export class HeroTeamView {
   }
 
   destroy(): void {
+    this.detailView?.destroy();
+    this.batchStarPopup?.destroy();
     this.root.destroy();
   }
 }

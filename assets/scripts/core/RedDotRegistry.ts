@@ -2,7 +2,7 @@ import { HERO_MAP } from './configs/HeroConfigs.ts';
 import {
   calcWallStats,
   getHeroLevelUpCost,
-  getStarUpShardCost,
+  getStarUpSoulCost,
   getTierBreakCost,
   needsTierBreakthrough,
 } from './meta/GrowthSystem.ts';
@@ -125,10 +125,17 @@ export function createP0RedDotSystem(store: PlayerStore): {
     () => {
       const s = store.data;
       if ((s.maxClearedStage ?? 0) < 2) return 0; // 通关 1-2 解锁升星
+      const anySoul = store.resources.get('any_soul');
       let count = 0;
       for (const hs of Object.values(s.heroes)) {
-        const need = getStarUpShardCost(hs.stars);
-        if (need !== null && hs.shards >= need) count += 1;
+        const cfg = HERO_MAP[hs.id];
+        const cost = getStarUpSoulCost(hs.stars);
+        if (!cfg || !cost) continue;
+        const heroSoul = store.resources.get(`soul_${hs.id}`);
+        const factionSoul = store.resources.get(`faction_soul_${cfg.faction}`);
+        if (heroSoul >= cost.heroSoul && factionSoul >= cost.factionSoul && anySoul >= cost.anySoul) {
+          count += 1;
+        }
       }
       return count;
     },

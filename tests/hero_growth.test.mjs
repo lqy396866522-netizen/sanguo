@@ -121,6 +121,19 @@ test('M1-04 T-03: 魂合成（R20 / SR40 / SSR80）边界校验与防重复合�
   assert.equal(store.resources.get('soul_xiangyu'), 100);
 });
 
+test('M1-04 T-03b: 升星走三魂原子扣减，差 1 魂不扣', () => {
+  const store = new PlayerStore(createMemRepo());
+  const hid = 'wukong';
+  store.resources.add({ soul_wukong: 9, faction_soul_immortal: 5, any_soul: 2 }, 'test');
+  assert.equal(store.starUpHero(hid).ok, false);
+  assert.equal(store.resources.get('soul_wukong'), 9);
+  store.resources.add({ soul_wukong: 1 }, 'test');
+  assert.equal(store.starUpHero(hid).ok, true);
+  assert.equal(store.data.heroes[hid].stars, 2);
+  assert.equal(store.resources.get('soul_wukong'), 0);
+  assert.equal(store.data.heroes[hid].shards, 0);
+});
+
 test('M1-04 T-04: V1 战力/守护/总等级公式与列表/网格视图模式持久化', () => {
   const repo = createMemRepo();
   const store = new PlayerStore(repo);

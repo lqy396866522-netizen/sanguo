@@ -90,7 +90,8 @@ test('局外养成与挂机收益：升级、20级进阶突破、升星、城墙
   assert.equal(store.data.heroes[targetId].tier, 1);
   assert.ok(calcHeroAtk(store.data.heroes[targetId]) > atk1 * 2);
 
-  store.data.heroes[targetId].shards = 25;
+  const targetFac = HERO_CONFIGS.find((h) => h.id === targetId).faction;
+  store.resources.add({ [`soul_${targetId}`]: 10, [`faction_soul_${targetFac}`]: 5, any_soul: 2 }, 'test');
   assert.equal(store.starUpHero(targetId).ok, true);
   assert.equal(store.data.heroes[targetId].stars, 2);
 

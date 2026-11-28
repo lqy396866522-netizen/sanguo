@@ -1,9 +1,74 @@
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
 import type { HeroSaveState, PlayerSaveData, Rarity, TeamBondSummary } from '../types.ts';
 
-export const STAR_UP_SHARD_COSTS = [20, 40, 80, 120]; // 兼容旧升星接口，05 号任务升级三魂升星
+export const STAR_UP_SHARD_COSTS = [20, 40, 80, 120]; // 旧版只读常量保留兼容
 export const MAX_HERO_STARS = 5;
 export const IDLE_MAX_MINUTES = 12 * 60; // 挂机累计上限 12 小时
+
+export interface StarUpSoulCost {
+  heroSoul: number;
+  factionSoul: number;
+  anySoul: number;
+}
+
+/** V1 三魂升星消耗表：★1->★2, ★2->★3, ★3->★4, ★4->★5 */
+export const STAR_UP_SOUL_COSTS: StarUpSoulCost[] = [
+  { heroSoul: 10, factionSoul: 5, anySoul: 2 },
+  { heroSoul: 20, factionSoul: 10, anySoul: 4 },
+  { heroSoul: 40, factionSoul: 20, anySoul: 8 },
+  { heroSoul: 80, factionSoul: 40, anySoul: 16 },
+];
+
+export function getStarUpSoulCost(stars: number): StarUpSoulCost | null {
+  if (stars >= MAX_HERO_STARS || stars < 1) return null;
+  return STAR_UP_SOUL_COSTS[stars - 1] ?? null;
+}
+
+/** 技能点等级对战斗伤害倍率加成（普攻 +12%/级，主动 +15%/级，大招 +18%/级） */
+export function getSkillLevelDamageMult(level: number, kind: 'basic' | 'skill' | 'ult'): number {
+  const extra = Math.max(0, Math.floor(level || 1) - 1);
+  if (kind === 'basic') return 1 + extra * 0.12;
+  if (kind === 'skill') return 1 + extra * 0.15;
+  return 1 + extra * 0.18;
+}
+
+/** 主动技技能点等级对冷却缩减倍率（每级 -3%，封顶 -30%） */
+export function getSkillLevelCdFactor(level: number): number {
+  const extra = Math.max(0, Math.floor(level || 1) - 1);
+  return Math.max(0.7, 1 - extra * 0.03);
+}
+
+/** 一键升级预计算：不超过当前阶位 maxLv，返回预计升至等级与总消耗 */
+export function previewBatchUpgrade(
+  hs: HeroSaveState,
+  availableCoin: number,
+  availableFood: number,
+): { fromLv: number; toLv: number; levelsGained: number; totalCoin: number; totalFood: number } {
+  const maxLv = getHeroMaxLevel(hs.tier);
+  let curLv = hs.level;
+  let coinLeft = Math.max(0, Math.floor(availableCoin));
+  let foodLeft = Math.max(0, Math.floor(availableFood));
+  let totalCoin = 0;
+  let totalFood = 0;
+
+  while (curLv < maxLv) {
+    const c = getHeroLevelUpCost(curLv);
+    if (coinLeft < c.coin || foodLeft < c.food) break;
+    coinLeft -= c.coin;
+    foodLeft -= c.food;
+    totalCoin += c.coin;
+    totalFood += c.food;
+    curLv += 1;
+  }
+
+  return {
+    fromLv: hs.level,
+    toLv: curLv,
+    levelsGained: curLv - hs.level,
+    totalCoin,
+    totalFood,
+  };
+}
 
 export const HERO_SYNTH_SOUL_COSTS: Record<Rarity, number> = {
   R: 20,

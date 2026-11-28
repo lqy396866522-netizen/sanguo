@@ -1,6 +1,7 @@
 import { ENEMY_TEMPLATES, getStageConfig } from '../configs/StageConfigs.ts';
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
 import { GENERIC_TRAIT_CONFIGS, HERO_TRAIT_CONFIGS, TRAIT_MAP } from '../configs/TraitConfigs.ts';
+import { getSkillLevelCdFactor, getSkillLevelDamageMult } from '../meta/GrowthSystem.ts';
 import { SeededRng } from '../SeededRng.ts';
 import type {
   BattleEvent,
@@ -160,7 +161,7 @@ export class BattleWorld {
         attackTimer: 0.15 + idx * 0.1,
         skillTimer: cfg.activeSkill.cooldown * 0.45 + idx * 0.25,
         ultTimer: cfg.ultimate.cooldown * 0.55 + idx * 0.35,
-        skillCooldownMax: cfg.activeSkill.cooldown,
+        skillCooldownMax: cfg.activeSkill.cooldown * getSkillLevelCdFactor(save.skillLv?.skill ?? 1),
         ultCooldownMax: cfg.ultimate.cooldown,
         ultReady: false,
         totalDamage: 0,
@@ -558,6 +559,13 @@ export class BattleWorld {
     const bLv = this.getTraitLevel(`b_${id}`);
     const rLv = this.getTraitLevel(`r_${id}`);
     const s: SkillSpec = { ...raw };
+    // M1-05：接入升星分配的技能点等级（普攻 +12%/级，主动 +15%/级，大招 +18%/级）
+    const slv = hero.save.skillLv;
+    if (slv) {
+      if (isBasic) s.damageMult *= getSkillLevelDamageMult(slv.basic, 'basic');
+      else if (isUlt) s.damageMult *= getSkillLevelDamageMult(slv.ult, 'ult');
+      else s.damageMult *= getSkillLevelDamageMult(slv.skill, 'skill');
+    }
 
     if (isBasic && gLv > 0) {
       if (id === 'wukong' || id === 'erlangshen' || id === 'xiangyu') {
