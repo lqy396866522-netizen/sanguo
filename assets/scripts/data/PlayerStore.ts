@@ -26,6 +26,16 @@ import {
   needsTierBreakthrough,
   previewBatchUpgrade,
 } from '../core/meta/GrowthSystem.ts';
+import {
+  calcPowerBreakdown,
+  checkPreBattle as checkPreBattleCore,
+  claimChapterChest as claimChapterChestCore,
+  claimCurrentGuideTask,
+  ensureStageSave,
+  redeemGiftCode as redeemGiftCodeCore,
+  REPEAT_FULL_CLEAR_DAILY_LIMIT,
+  sweepStage as sweepStageCore,
+} from '../core/meta/StageManager.ts';
 import { SeededRng } from '../core/SeededRng.ts';
 import { ResourceManager } from '../core/ResourceManager.ts';
 import { TimeService } from '../core/TimeService.ts';
@@ -763,33 +773,66 @@ export class PlayerStore {
     return { ok: true, ...r };
   }
 
-  /** 结算关卡战斗奖励（关键操作同步立即落盘） */
-  settleBattle(stageId: number, victory: boolean, waveReached: number, totalWaves: number): {
+  /** 结算关卡战斗奖励（关键操作同步立即落盘；重复挑战超过每日 20 次触发防通胀衰减） */
+  settleBattle(
+    stageId: number,
+    victory: boolean,
+    waveReached: number,
+    totalWaves: number,
+    stars: 1 | 2 | 3 = 3,
+  ): {
     gold: number;
     expPill: number;
     stone: number;
     gem: number;
     firstClear: boolean;
+    diminished?: boolean;
   } {
     const stage = getStageConfig(stageId);
+    const st = ensureStageSave(this.state);
     if (victory) {
       const firstClear = stageId > this.state.maxClearedStage;
+      let gold = stage.rewardGold;
+      let expPill = stage.rewardExpPill;
+      let stone = stage.rewardStone;
+      let diminished = false;
+
+      if (!firstClear) {
+        st.repeatClearToday += 1;
+        if (st.repeatClearToday > REPEAT_FULL_CLEAR_DAILY_LIMIT) {
+          gold = Math.max(1, Math.round(gold * 0.2));
+          expPill = Math.max(1, Math.round(expPill * 0.2));
+          stone = 0;
+          diminished = true;
+        }
+      }
+
       const gem = firstClear ? stage.rewardGem : 0;
-      this.state.gold += stage.rewardGold;
-      this.state.expPill += stage.rewardExpPill;
-      this.state.stone += stage.rewardStone;
+      this.state.gold += gold;
+      this.state.expPill += expPill;
+      this.state.stone += stone;
       this.state.gem += gem;
+
+      st.cleared[String(stageId)] = true;
+      const prevStars = st.stars[String(stageId)] ?? 0;
+      if (stars > prevStars) {
+        st.stars[String(stageId)] = stars;
+      }
+
       if (firstClear) {
         this.state.maxClearedStage = stageId;
+        st.highestCleared = Math.max(st.highestCleared, stageId);
         this.state.currentStage = Math.min(STAGE_CONFIGS.length, stageId + 1);
+        st.currentSelected = this.state.currentStage;
       }
       this.persist(true);
       return {
-        gold: stage.rewardGold,
-        expPill: stage.rewardExpPill,
-        stone: stage.rewardStone,
+        gold,
+        expPill,
+        stone,
         gem,
         firstClear,
+        diminished,
       };
     }
 
@@ -801,5 +844,142 @@ export class PlayerStore {
     this.state.expPill += expPill;
     this.persist(true);
     return { gold, expPill, stone: 0, gem: 0, firstClear: false };
+  }
+
+  /** 记录某关卡最高星级（仅升高不降低） */
+  recordStageStars(stageId: number, stars: 1 | 2 | 3): void {
+    const st = ensureStageSave(this.state);
+    const prev = st.stars[String(stageId)] ?? 0;
+    if (stars > prev) {
+      st.stars[String(stageId)] = stars;
+      st.cleared[String(stageId)] = true;
+      this.persist(true);
+    }
+  }
+
+  /** 领取章节通关宝箱 */
+  claimChapterChest(chapter: number) {
+    const res = claimChapterChestCore(this.state, this.resources, chapter);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 三星扫荡（单次或 N 连，原子扣扫荡令 + 立即落盘） */
+  sweepStage(stageId: number, times: number = 1) {
+    const res = sweepStageCore(this.state, this.resources, stageId, times);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 领取当前线性主线引导任务并切至下一条 */
+  claimGuideTask() {
+    const res = claimCurrentGuideTask(this.state, this.resources);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 战前 3 步防呆检查 */
+  checkPreBattle(stageId: number) {
+    return checkPreBattleCore(this.state, this.getTeamPower(), stageId);
+  }
+
+  /** 战力构成占比 + 性价比前 3 提升途径 */
+  getPowerBreakdown() {
+    return calcPowerBreakdown(this.state, this.getTeamBonds(), this.resources);
+  }
+
+  /** 修改玩家昵称（首次免费，二次起 200 元宝；2~8 字） */
+  renamePlayer(rawName: string): {
+    ok: boolean;
+    message: string;
+    costGem?: number;
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+  } {
+    const name = rawName.trim();
+    if (name.length < 2 || name.length > 8) {
+      return { ok: false, message: '昵称需为 2~8 个字' };
+    }
+    if (!this.state.profile) {
+      this.state.profile = {
+        name: '主公',
+        avatar: 'hud_avatar_lord',
+        nobility: 1,
+        vip: 0,
+        vipExp: 0,
+        renamedCount: 0,
+        redeemedCodes: [],
+      };
+    }
+    if (this.state.profile.name === name) {
+      return { ok: false, message: '新昵称与当前昵称相同' };
+    }
+    const costGem = this.state.profile.renamedCount === 0 ? 0 : 200;
+    if (costGem > 0) {
+      const spend = this.resources.spend({ gem: costGem }, 'rename_player', true);
+      if (!spend.ok) {
+        return {
+          ok: false,
+          message: `元宝不足（改名需要 ${costGem} 元宝）`,
+          costGem,
+          missingId: 'gem',
+          currentAmount: spend.currentAmount,
+          requiredAmount: costGem,
+        };
+      }
+    }
+    this.state.profile.name = name;
+    this.state.profile.renamedCount += 1;
+    this.persist(true);
+    return {
+      ok: true,
+      costGem,
+      message: costGem === 0 ? `首次免费改名成功：${name}` : `已消耗 ${costGem} 元宝改名为：${name}`,
+    };
+  }
+
+  /** 切换玩家头像（默认城主或任意已拥有英雄 ID） */
+  setPlayerAvatar(avatarKey: string): { ok: boolean; message: string } {
+    if (avatarKey !== 'hud_avatar_lord' && !this.state.heroes[avatarKey]) {
+      return { ok: false, message: '尚未拥有该门客，无法设为头像' };
+    }
+    if (!this.state.profile) {
+      this.state.profile = {
+        name: '主公',
+        avatar: 'hud_avatar_lord',
+        nobility: 1,
+        vip: 0,
+        vipExp: 0,
+        renamedCount: 0,
+        redeemedCodes: [],
+      };
+    }
+    this.state.profile.avatar = avatarKey;
+    this.persist(false);
+    return { ok: true, message: '头像已更换' };
+  }
+
+  /** 切换通用设置项并持久化 */
+  toggleSetting(key: 'music' | 'sfx' | 'vibrate' | 'powerSave' | 'autoBattle'): boolean {
+    if (!this.state.settings) return false;
+    this.state.settings[key] = !this.state.settings[key];
+    this.persist(false);
+    return this.state.settings[key];
+  }
+
+  /** 切换左侧活动区折叠/展开并持久化 */
+  toggleCollapseLeftEvents(): boolean {
+    if (!this.state.settings) return false;
+    this.state.settings.collapseLeftEvents = !this.state.settings.collapseLeftEvents;
+    this.persist(false);
+    return this.state.settings.collapseLeftEvents;
+  }
+
+  /** 兑换本地测试兑换码 */
+  redeemGiftCode(rawCode: string) {
+    const res = redeemGiftCodeCore(this.state, this.resources, rawCode);
+    if (res.ok) this.persist(true);
+    return res;
   }
 }

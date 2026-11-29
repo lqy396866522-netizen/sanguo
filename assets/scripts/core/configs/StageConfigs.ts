@@ -169,14 +169,62 @@ function buildStageWaves(stageId: number): WaveSpawnGroup[][] {
   return waves;
 }
 
+export interface WeatherMeta {
+  name: string;
+  desc: string;
+}
+
+const WEATHER_CYCLE: WeatherMeta[] = [
+  { name: '清明', desc: '天朗气清，无特殊增减益，适合稳健布阵。' },
+  { name: '夜雾', desc: '浓雾遮目：我方射程 -15%，敌军移速 +10%，建议配控制与近中程门客。' },
+  { name: '雷雨', desc: '雷电交加：雷策/法术爆发伤害 +15%，灼烧持续时间 -20%。' },
+  { name: '烈日', desc: '赤日炎炎：火攻灼烧伤害 +25%，冰冻持续时间 -20%。' },
+  { name: '寒冬', desc: '天寒地冻：寒冰减速与冰冻效果 +20%，敌军移速 -10%。' },
+  { name: '阴风', desc: '阴风阵阵：剧毒叠层与引爆伤害 +20%，远程敌军攻速 +10%。' },
+  { name: '战鼓', desc: '战鼓擂动：全队暴击率 +10%，Boss 狂暴伤害 +15%。' },
+];
+
+const CHAPTER_ENEMY_TAGS: Record<number, string[]> = {
+  1: ['疾风狼妖·弱控制', '玄甲巨魔·弱破甲', '妖王·弱集火'],
+  2: ['冰原重甲·弱灼烧', '幽冥弓手·弱远程狙杀', '冰主·弱持续爆发'],
+  3: ['熔岩先锋·弱冰冻减速', '群聚魔潮·弱群体范围', '魔尊·弱易伤反应'],
+  4: ['白骨快攻·弱击退控制', '九幽双精英·弱双核输出', '混沌天魔·全属性高抗'],
+};
+
+const CHAPTER_RECOMMENDED_FACTIONS: Record<number, Array<'immortal' | 'demon' | 'general' | 'strategist'>> = {
+  1: ['immortal', 'general'],
+  2: ['immortal', 'strategist'],
+  3: ['demon', 'strategist'],
+  4: ['immortal', 'demon'],
+};
+
+export const CHAPTER_FACTION_SOUL: Record<number, string> = {
+  1: 'faction_soul_immortal',
+  2: 'faction_soul_demon',
+  3: 'faction_soul_general',
+  4: 'faction_soul_strategist',
+};
+
+export function getChapterChestRewards(chapter: number): Record<string, number> {
+  const facKey = CHAPTER_FACTION_SOUL[chapter] ?? 'faction_soul_immortal';
+  return {
+    recruit_token: 3,
+    gem: 200,
+    tier_token: 15,
+    [facKey]: 5,
+  };
+}
+
 export const STAGE_CONFIGS: StageConfig[] = STAGE_NAMES.map((name, idx) => {
   const id = idx + 1;
+  const chapter = Math.floor(idx / 5) + 1;
   const baseEnemyHp = Math.round(165 * Math.pow(1.62, id - 1));
   const baseEnemyAtk = Math.round(24 * Math.pow(1.42, id - 1));
+  const weather = id === 1 ? WEATHER_CYCLE[0] : WEATHER_CYCLE[idx % WEATHER_CYCLE.length];
   return {
     id,
     name,
-    chapter: Math.floor(idx / 5) + 1,
+    chapter,
     recommendedPower: Math.round(800 * Math.pow(1.26, id - 1)),
     baseEnemyHp,
     baseEnemyAtk,
@@ -184,7 +232,12 @@ export const STAGE_CONFIGS: StageConfig[] = STAGE_NAMES.map((name, idx) => {
     rewardGold: Math.round(280 * Math.pow(1.18, id - 1)),
     rewardExpPill: Math.round(35 * Math.pow(1.14, id - 1)),
     rewardStone: Math.round(6 + id * 1.5),
-    rewardGem: id % 5 === 0 ? 500 : 200,
+    // V1 拍板口径：普通关首通 150 元宝，每章第 5 关 Boss 首通 200 元宝
+    rewardGem: id % 5 === 0 ? 200 : 150,
+    weatherName: weather.name,
+    weatherDesc: weather.desc,
+    enemyTags: CHAPTER_ENEMY_TAGS[chapter] ?? ['均衡妖潮'],
+    recommendedFactions: CHAPTER_RECOMMENDED_FACTIONS[chapter] ?? ['immortal', 'general'],
   };
 });
 

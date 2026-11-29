@@ -7,6 +7,7 @@ import {
   getTierBreakCost,
   needsTierBreakthrough,
 } from './meta/GrowthSystem.ts';
+import { getCurrentGuideTask } from './meta/StageManager.ts';
 import { RedDotSystem } from './RedDotSystem.ts';
 import { TimeService } from './TimeService.ts';
 import type { PlayerStore } from '../data/PlayerStore.ts';
@@ -71,7 +72,21 @@ export function createP0RedDotSystem(store: PlayerStore): {
     ['resource', 'stage', 'daily_reset', 'store'],
   );
 
-  sys.registerParent('tab.stage', ['tab.stage.chest', 'tab.stage.idle_full', 'tab.stage.sweep_ready']);
+  sys.registerLeaf(
+    'tab.stage.guide_task',
+    () => {
+      const task = getCurrentGuideTask(store.data);
+      return task && task.completed ? 1 : 0;
+    },
+    ['stage', 'hero', 'gacha', 'wall', 'store'],
+  );
+
+  sys.registerParent('tab.stage', [
+    'tab.stage.chest',
+    'tab.stage.idle_full',
+    'tab.stage.sweep_ready',
+    'tab.stage.guide_task',
+  ]);
 
   // ---------------- 门客 Tab 叶子（落实防板凳红点疲劳） ----------------
   sys.registerLeaf(

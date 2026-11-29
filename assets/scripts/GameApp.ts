@@ -311,8 +311,18 @@ export class GameApp extends Component {
 
     if (tab === 'hall') {
       this.activeView = new HallView(this.pageLayer, this.store, {
+        modalLayer: this.modalLayer,
+        modalQueue: this.modalQueue,
         onStartBattle: (stageId) => this.enterBattle(stageId),
         onOpenTeam: () => this.openFormation(),
+        onRoute: (action) => {
+          if (action === 'team') this.switchTab('team');
+          else if (action === 'formation') this.openFormation();
+          else if (action === 'gacha') this.switchTab('gacha');
+          else if (action === 'wall') this.switchTab('wall');
+          else if (action === 'bag') toast('「背包系统」将在后续版本开放，敬请期待！');
+          else if (action === 'battle') this.enterBattle(this.store.data.currentStage);
+        },
         onToast: toast,
       });
     } else if (tab === 'team') {

@@ -158,6 +158,10 @@ export interface StageConfig {
   rewardExpPill: number;
   rewardStone: number;
   rewardGem: number;
+  weatherName?: string;
+  weatherDesc?: string;
+  enemyTags?: string[];
+  recommendedFactions?: FactionId[];
 }
 
 // ============================================================
@@ -184,6 +188,7 @@ export interface PlayerProfileSave {
   vip: number;
   vipExp: number;
   renamedCount: number;
+  redeemedCodes?: string[];
 }
 
 export interface LineupPreset {
