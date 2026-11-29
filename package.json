@@ -5,7 +5,7 @@
     "version": "3.8.7"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/core_systems.test.mjs tests/battle_simulation.test.mjs tests/save_and_time.test.mjs tests/resource_and_modal.test.mjs tests/reddot_system.test.mjs tests/hero_growth.test.mjs tests/hero_star_and_detail.test.mjs tests/formation_presets.test.mjs tests/gacha_v1.test.mjs tests/main_stage_and_sweep.test.mjs tests/battle_result_and_revive.test.mjs tests/idle_and_events.test.mjs"
+    "test": "node --experimental-strip-types --test tests/core_systems.test.mjs tests/battle_simulation.test.mjs tests/save_and_time.test.mjs tests/resource_and_modal.test.mjs tests/reddot_system.test.mjs tests/hero_growth.test.mjs tests/hero_star_and_detail.test.mjs tests/formation_presets.test.mjs tests/gacha_v1.test.mjs tests/main_stage_and_sweep.test.mjs tests/battle_result_and_revive.test.mjs tests/idle_and_events.test.mjs tests/bag_system.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2"

@@ -1,5 +1,6 @@
 import { Label, Node } from 'cc';
 import { FACTION_META, HERO_CONFIGS, HERO_MAP, ROLE_LABELS } from '../core/configs/HeroConfigs.ts';
+import type { BagCategory } from '../core/configs/ItemConfigs.ts';
 import type { RouteTarget } from '../core/configs/ResourceSourceConfigs.ts';
 import {
   calcHeroPower,
@@ -39,6 +40,7 @@ export interface HeroTeamViewDeps {
   redDot?: RedDotSystem;
   onRoute?: (target: RouteTarget) => void;
   onOpenFormation?: () => void;
+  onOpenBag?: (category: BagCategory) => void;
 }
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -251,7 +253,10 @@ export class HeroTeamView {
         label: '门客背包',
         short: '包',
         color: '#FB923C',
-        onClick: () => this.deps.onToast('独立门客背包将在 M1-11 开放'),
+        onClick: () => {
+          if (this.deps.onOpenBag) this.deps.onOpenBag('soul');
+          else this.deps.onToast('请从主城打开背包');
+        },
       },
       {
         key: 'tool_codex',

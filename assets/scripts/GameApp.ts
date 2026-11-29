@@ -9,12 +9,14 @@ import {
   ResolutionPolicy,
   view,
 } from 'cc';
+import type { BagCategory } from './core/configs/ItemConfigs.ts';
 import { createP0RedDotSystem } from './core/RedDotRegistry.ts';
 import type { RedDotSystem } from './core/RedDotSystem.ts';
 import { PlayerStore } from './data/PlayerStore.ts';
 import { ButtonFX } from './fx';
 import { ArtAssetManager } from './view/ArtAssetManager';
 import { AudioManager } from './view/AudioManager';
+import { BagView } from './view/BagView';
 import { BattleView } from './view/BattleView';
 import { FormationView } from './view/FormationView';
 import { GachaView } from './view/GachaView';
@@ -42,6 +44,7 @@ export class GameApp extends Component {
   private activeTab: MainTab = 'hall';
   private activeView: { destroy: () => void } | null = null;
   private formationView: FormationView | null = null;
+  private bagView: BagView | null = null;
   private battleNode: Node | null = null;
   private modalLayer!: Node;
   private modalQueue!: ModalQueue;
@@ -320,7 +323,7 @@ export class GameApp extends Component {
           else if (action === 'formation') this.openFormation();
           else if (action === 'gacha') this.switchTab('gacha');
           else if (action === 'wall') this.switchTab('wall');
-          else if (action === 'bag') toast('「背包系统」将在后续版本开放，敬请期待！');
+          else if (action === 'bag') this.openBag('all');
           else if (action === 'battle') this.enterBattle(this.store.data.currentStage);
         },
         onToast: toast,
@@ -331,6 +334,7 @@ export class GameApp extends Component {
         modalQueue: this.modalQueue,
         redDot: this.redDot,
         onOpenFormation: () => this.openFormation(),
+        onOpenBag: (category) => this.openBag(category),
         onRoute: (target) => {
           if (target === 'gacha' || target === 'gacha_shop') this.switchTab('gacha');
           else if (target === 'hall_idle' || target === 'hall_stage' || target === 'hall_sweep') this.switchTab('hall');
@@ -344,6 +348,40 @@ export class GameApp extends Component {
         onOpenFormation: () => this.openFormation(),
       });
     }
+  }
+
+  private openBag(initialCategory: BagCategory = 'all'): void {
+    if (this.battleNode) return;
+    this.bagView?.destroy();
+    const toast = (msg: string) => showToast(this.toastLayer, msg);
+    this.bagView = new BagView(
+      this.modalLayer,
+      this.store,
+      {
+        modalQueue: this.modalQueue,
+        onToast: toast,
+        onGoStarUp: (_heroId) => {
+          this.bagView = null;
+          this.switchTab('team');
+          toast('请在门客列表中点击对应门客进行升星');
+        },
+        onRoute: (target) => {
+          this.bagView = null;
+          if (target === 'gacha') this.switchTab('gacha');
+          else if (target === 'team') this.switchTab('team');
+          else this.switchTab('hall');
+        },
+        onClose: () => {
+          this.bagView = null;
+          if (this.activeTab === 'hall' && this.activeView) {
+            (this.activeView as HallView).render();
+          } else if (this.activeTab === 'team' && this.activeView) {
+            (this.activeView as HeroTeamView).render();
+          }
+        },
+      },
+      initialCategory,
+    );
   }
 
   private openFormation(): void {

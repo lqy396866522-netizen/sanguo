@@ -27,6 +27,8 @@ import {
   needsTierBreakthrough,
   previewBatchUpgrade,
 } from '../core/meta/GrowthSystem.ts';
+import type { BagCategory } from '../core/configs/ItemConfigs.ts';
+import { getBagCategoryRedDots, getBagItems, useBagChest } from '../core/meta/BagSystem.ts';
 import {
   calcFixedMinutesIdleRewards,
   FAST_IDLE_AD_DAILY_LIMIT,
@@ -1171,5 +1173,31 @@ export class PlayerStore {
     this.resources.add({ recruit_token: 1 }, 'daily_share_victory', true);
     this.persist(true);
     return { ok: true, message: '分享成功！获得每日首享奖励：招贤令 ×1', granted: true };
+  }
+
+  /** 查询独立背包聚合列表（单一真相源：直读 ResourceManager 与 save.bag） */
+  getBagItems(category: BagCategory = 'all') {
+    return getBagItems(this.state, this.resources, category);
+  }
+
+  /** 查询各背包分类红点状态 */
+  getBagCategoryRedDots() {
+    return getBagCategoryRedDots(this.state, this.resources);
+  }
+
+  /** 向背包添加礼包/消耗品道具（并立即落盘） */
+  addBagItem(itemId: string, count: number): void {
+    const qty = Math.max(0, Math.floor(count));
+    if (qty <= 0) return;
+    if (!this.state.bag) this.state.bag = {};
+    this.state.bag[itemId] = (this.state.bag[itemId] ?? 0) + qty;
+    this.persist(true);
+  }
+
+  /** 单次或批量使用背包礼包（严格钳制 [1, min(owned, 99)]，用完归 0 移除并立即落盘） */
+  useBagItem(itemId: string, count: number = 1, rng: () => number = Math.random) {
+    const res = useBagChest(this.state, this.resources, itemId, count, rng);
+    if (res.ok) this.persist(true);
+    return res;
   }
 }
