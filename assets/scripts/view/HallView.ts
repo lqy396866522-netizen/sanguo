@@ -2,6 +2,8 @@ import { Label, Node, Vec3 } from 'cc';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import type { RouteTarget } from '../core/configs/ResourceSourceConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
+import { calcIdleRewards } from '../core/meta/GrowthSystem.ts';
+import { ENABLE_GM_DEBUG_PANEL } from '../core/meta/DebugHelper.ts';
 import {
   getChapterProgress,
   getCurrentGuideTask,
@@ -12,6 +14,7 @@ import type { PlayerStore } from '../data/PlayerStore.ts';
 import { BreathMode, ButtonFX, ConfettiLayer, IdleBreath } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
+import { showDebugPanelPopup } from './DebugPanelPopup';
 import { GuideTargetRegistry } from './GuideOverlay';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
 import { showIdleRewardPopup } from './IdleRewardPopup';
@@ -164,6 +167,13 @@ export class HallView {
       AudioManager.inst.playSfx('sfx_click', 0.7);
       showPlayerInfoPopup(this.cb.modalLayer, this.store, this.cb.modalQueue, this.cb.onToast, () => this.render());
     });
+
+    if (ENABLE_GM_DEBUG_PANEL) {
+      createButton('GM测试', 88, 34, '#0284C7', '#FEF08A', this.root, -296, 442, () => {
+        AudioManager.inst.playSfx('sfx_click', 0.7);
+        showDebugPanelPopup(this.cb.modalLayer, this.store, this.cb.modalQueue, this.cb.onToast, () => this.render());
+      }, 15);
+    }
 
     // 战力胶囊（点击弹战力构成）
     const powerPill = createNode('PowerPill', 210, 38, topBar, -134, 24);
