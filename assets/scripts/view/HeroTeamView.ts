@@ -18,6 +18,7 @@ import { ButtonFX } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
 import { BatchStarPopup } from './BatchStarPopup';
+import { GuideTargetRegistry } from './GuideOverlay';
 import { HeroDetailView } from './HeroDetailView';
 import type { ModalQueue } from './ModalQueue';
 import {
@@ -72,6 +73,12 @@ export class HeroTeamView {
   private deployedFirst = true;
   private listPage = 0;
 
+  // 局部刷新引用（避免普通升级/长按连升时整页 removeAllChildren 重建触发 WebGL 上下文压力）
+  private lblTeamHeader: Label | null = null;
+  private lblTotalLv: Label | null = null;
+  private slotLvLabels = new Map<string, Label>();
+  private rowUpdaters = new Map<string, () => boolean>();
+
   constructor(parent: Node, store: PlayerStore, deps: HeroTeamViewDeps) {
     this.store = store;
     this.deps = deps;
@@ -85,6 +92,8 @@ export class HeroTeamView {
 
   render(): void {
     this.root.removeAllChildren();
+    this.slotLvLabels.clear();
+    this.rowUpdaters.clear();
     this.renderTeamPanel();
     this.renderToolbar();
     this.renderFilterBar();
@@ -149,7 +158,7 @@ export class HeroTeamView {
     const teamPanel = createNode('TeamPanel', 706, 186, this.root, 0, 458);
     drawBox(teamPanel, 706, 186, '#2B1B12', 16, '#A16207', 2, 240);
 
-    createLabel(
+    this.lblTeamHeader = createLabel(
       `上阵编队 (${data.team.length}/5)  战力 ${formatNum(this.store.getTeamPower())}`,
       21,
       '#FEF08A',
@@ -180,7 +189,7 @@ export class HeroTeamView {
         drawBox(slot, 118, 92, '#3B2518', 12, RARITY_COLORS[cfg.rarity], 2.5);
         const ava = createNode('Avatar', 64, 64, slot, 0, 10);
         void ArtAssetManager.inst.applyToNode(ava, 'art_battle', `heroes/hero_${heroId}_avatar`);
-        createLabel(
+        const slotLv = createLabel(
           `${cfg.name} Lv.${hs.level}`,
           13,
           '#FEF08A',
@@ -193,6 +202,7 @@ export class HeroTeamView {
           2.5,
           true,
         );
+        this.slotLvLabels.set(heroId, slotLv);
         bindThrottleClick(slot, () => {
           this.store.markHeroSeen(heroId);
           this.selectedHeroId = heroId;
@@ -305,7 +315,7 @@ export class HeroTeamView {
   private renderFilterBar(): void {
     const row1 = createNode('FilterRow1', 706, 40, this.root, 0, 246);
     const totalLv = calcTotalHeroLevel(this.store.data);
-    createLabel(
+    this.lblTotalLv = createLabel(
       `总等级 ${totalLv}`,
       20,
       '#FEF08A',
@@ -494,7 +504,7 @@ export class HeroTeamView {
       const prevCap = hs.tier === 0 ? 1 : getHeroMaxLevel(hs.tier - 1);
       const ratio = Math.max(0, Math.min(1, (hs.level - prevCap) / Math.max(1, maxLv - prevCap)));
 
-      createLabel(
+      const lblStat = createLabel(
         `战力 ${formatNum(power)}   Lv.${hs.level}/${maxLv}`,
         17,
         '#FEF08A',
@@ -518,6 +528,7 @@ export class HeroTeamView {
       const needTier = needsTierBreakthrough(hs);
       const canAfford = this.isHeroUpgradable(cfg.id);
       const actBtn = createNode('BtnAct', 168, 76, row, 232, 0);
+      if (idx === 0) GuideTargetRegistry.register('hero_upgrade_first', actBtn);
       actBtn.addComponent(ButtonFX);
 
       if (needTier) {
@@ -541,7 +552,7 @@ export class HeroTeamView {
         const c = getHeroLevelUpCost(hs.level);
         drawBox(actBtn, 168, 76, canAfford ? '#0284C7' : '#475569', 12, canAfford ? '#7DD3FC' : '#94A3B8', 2);
         createLabel('升 级', 22, '#FFFFFF', actBtn, 0, 14, 160, Label.HorizontalAlign.CENTER, '#0C4A6E', 2.5, true);
-        createLabel(
+        const lblCost = createLabel(
           `${formatNum(c.coin)}铜 ${formatNum(c.food)}粮`,
           14,
           '#FEF08A',
@@ -553,6 +564,29 @@ export class HeroTeamView {
           '#1C100B',
           2,
         );
+        // 局部刷新闭包：普通升级仅原地更新文本与进度条，不销毁重建整页；进入进阶态时返回 false 触发整页刷新
+        this.rowUpdaters.set(cfg.id, () => {
+          const curHs = this.store.data.heroes[cfg.id];
+          if (!curHs || needsTierBreakthrough(curHs) || !lblStat.isValid || !lblCost.isValid) {
+            return false;
+          }
+          const curMax = getHeroMaxLevel(curHs.tier);
+          const curPrev = curHs.tier === 0 ? 1 : getHeroMaxLevel(curHs.tier - 1);
+          const curRatio = Math.max(0, Math.min(1, (curHs.level - curPrev) / Math.max(1, curMax - curPrev)));
+          lblStat.string = `战力 ${formatNum(calcHeroPower(curHs))}   Lv.${curHs.level}/${curMax}`;
+          const nextCost = getHeroLevelUpCost(curHs.level);
+          lblCost.string = `${formatNum(nextCost.coin)}铜 ${formatNum(nextCost.food)}粮`;
+          const nw = Math.max(12, Math.round(306 * curRatio));
+          if (barFill.isValid) {
+            barFill.setPosition(-153 + nw / 2, 0, 0);
+            drawBox(barFill, nw, 10, curRatio >= 1 ? '#22C55E' : '#F59E0B', 5);
+          }
+          if (actBtn.isValid) {
+            const afford = this.isHeroUpgradable(cfg.id);
+            drawBox(actBtn, 168, 76, afford ? '#0284C7' : '#475569', 12, afford ? '#7DD3FC' : '#94A3B8', 2);
+          }
+          return true;
+        });
         // 接入 M0-02 长按加速连升（0.4s -> 0.12s -> 0.06s）
         bindLongPressRepeat(
           actBtn,
@@ -580,6 +614,24 @@ export class HeroTeamView {
     }
   }
 
+  /** 局部更新头部战力、总等级与当前英雄行，避免整页销毁重建 */
+  private refreshHeroUpgradeLight(heroId: string): boolean {
+    if (this.lblTeamHeader && this.lblTeamHeader.isValid) {
+      this.lblTeamHeader.string = `上阵编队 (${this.store.data.team.length}/5)  战力 ${formatNum(this.store.getTeamPower())}`;
+    }
+    if (this.lblTotalLv && this.lblTotalLv.isValid) {
+      this.lblTotalLv.string = `总等级 ${calcTotalHeroLevel(this.store.data)}`;
+    }
+    const slotLbl = this.slotLvLabels.get(heroId);
+    const hs = this.store.data.heroes[heroId];
+    const cfg = HERO_MAP[heroId];
+    if (slotLbl && slotLbl.isValid && hs && cfg) {
+      slotLbl.string = `${cfg.name} Lv.${hs.level}`;
+    }
+    const rowUpdater = this.rowUpdaters.get(heroId);
+    return rowUpdater ? rowUpdater() : false;
+  }
+
   /** 执行单次升级/进阶；返回 true 表示允许长按继续连击 */
   private handleUpgradeAction(heroId: string, isLongPressTick: boolean): boolean {
     const hs = this.store.data.heroes[heroId];
@@ -594,13 +646,20 @@ export class HeroTeamView {
     const res = this.store.upgradeHero(heroId);
     if (res.ok) {
       AudioManager.inst.playSfx('sfx_levelup', 0.7);
-      if (res.action === 'tier' && res.tierUnlockNote) {
-        this.deps.modalQueue?.showRule({
-          title: `进阶突破 +${this.store.data.heroes[heroId].tier} 阶`,
-          content: res.tierUnlockNote,
-        });
+      if (res.action === 'tier') {
+        if (res.tierUnlockNote) {
+          this.deps.modalQueue?.showRule({
+            title: `进阶突破 +${this.store.data.heroes[heroId].tier} 阶`,
+            content: res.tierUnlockNote,
+          });
+        }
+        this.render();
+        return false;
       }
-      this.render();
+      // 普通升级优先走局部刷新；若已满当前阶位需切换为「进阶」按钮态再全量重绘一次
+      if (!this.refreshHeroUpgradeLight(heroId)) {
+        this.render();
+      }
       return !needsTierBreakthrough(this.store.data.heroes[heroId]);
     }
 

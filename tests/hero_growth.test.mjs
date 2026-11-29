@@ -148,3 +148,24 @@ test('M1-04 T-04: V1 战力/守护/总等级公式与列表/网格视图模式�
   const reloaded = new PlayerStore(repo);
   assert.equal(reloaded.data.settings.heroViewMode, 'grid');
 });
+
+test('M1-04 T-06: 连续高频升级至阶位上限稳态收敛，不透支资源且状态一致', () => {
+  const store = new PlayerStore(createMemRepo());
+  const hid = store.data.team[0];
+  store.resources.add({ coin: 100000, food: 100000 }, 'test', false);
+
+  for (let i = 0; i < 19; i++) {
+    const res = store.upgradeHero(hid);
+    assert.equal(res.ok, true);
+    assert.equal(res.action, 'level');
+  }
+  assert.equal(store.data.heroes[hid].level, 20);
+  // 第 20 次触发进阶突破校验（无将符时拦截且不扣铜钱）
+  const coinBefore = store.resources.get('coin');
+  store.data.resources.tier_token = 0;
+  store.data.stone = 0;
+  const tierFail = store.upgradeHero(hid);
+  assert.equal(tierFail.ok, false);
+  assert.equal(tierFail.action, 'tier');
+  assert.equal(store.resources.get('coin'), coinBefore);
+});

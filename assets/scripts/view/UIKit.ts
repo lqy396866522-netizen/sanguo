@@ -139,6 +139,7 @@ export function bindLongPressRepeat(
   });
 
   node.on(Node.EventType.TOUCH_CANCEL, stop);
+  node.on(Node.EventType.NODE_DESTROYED, stop);
 }
 
 export function getViewportSize(): { width: number; height: number } {

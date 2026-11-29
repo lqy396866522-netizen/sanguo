@@ -239,7 +239,7 @@ export class HeroDetailView {
     const nextAtk = calcHeroAtk(nextMock);
     const nextGuard = calcHeroGuard(nextMock);
 
-    createLabel(
+    const lblLv = createLabel(
       `当前等级：Lv.${hs.level} / ${maxLv}   （当前 +${hs.tier} 阶）`,
       24,
       '#FEF08A',
@@ -255,7 +255,7 @@ export class HeroDetailView {
 
     const attrBox = createNode('AttrBox', 640, 146, pane, 0, 62);
     drawBox(attrBox, 640, 146, '#1E140E', 12, '#8C5B35', 1.5);
-    createLabel(
+    const lblAtk = createLabel(
       `攻击力：${formatNum(curAtk)}  →  ${formatNum(nextAtk)}  (+${formatNum(nextAtk - curAtk)})`,
       22,
       '#86EFAC',
@@ -264,7 +264,7 @@ export class HeroDetailView {
       32,
       600,
     );
-    createLabel(
+    const lblGuard = createLabel(
       `城墙守护：${formatNum(curGuard)}  →  ${formatNum(nextGuard)}  (+${formatNum(nextGuard - curGuard)})`,
       22,
       '#7DD3FC',
@@ -306,7 +306,7 @@ export class HeroDetailView {
       }, 22);
     } else {
       const lc = getHeroLevelUpCost(hs.level);
-      createLabel(
+      const lblCost = createLabel(
         `单次消耗：铜钱 ${formatNum(lc.coin)}   |   粮草 ${formatNum(lc.food)}`,
         20,
         '#FEF08A',
@@ -314,6 +314,26 @@ export class HeroDetailView {
         0,
         -56,
       );
+
+      // 局部更新文本，避免详情页每次升级全页重建大图与节点
+      const updateLabelsLight = (): boolean => {
+        const cur = this.store.data.heroes[this.currentHeroId];
+        if (!cur || needsTierBreakthrough(cur) || !lblLv.isValid || !lblAtk.isValid || !lblGuard.isValid || !lblCost.isValid) {
+          return false;
+        }
+        const mLv = getHeroMaxLevel(cur.tier);
+        const ca = calcHeroAtk(cur);
+        const cg = calcHeroGuard(cur);
+        const nm = { ...cur, level: cur.level + 1 };
+        const na = calcHeroAtk(nm);
+        const ng = calcHeroGuard(nm);
+        const nextLc = getHeroLevelUpCost(cur.level);
+        lblLv.string = `当前等级：Lv.${cur.level} / ${mLv}   （当前 +${cur.tier} 阶）`;
+        lblAtk.string = `攻击力：${formatNum(ca)}  →  ${formatNum(na)}  (+${formatNum(na - ca)})`;
+        lblGuard.string = `城墙守护：${formatNum(cg)}  →  ${formatNum(ng)}  (+${formatNum(ng - cg)})`;
+        lblCost.string = `单次消耗：铜钱 ${formatNum(nextLc.coin)}   |   粮草 ${formatNum(nextLc.food)}`;
+        return true;
+      };
 
       // 升级按钮（支持长按连升）
       const upBtn = createNode('BtnSingleUp', 270, 72, pane, -155, -148);
@@ -326,7 +346,7 @@ export class HeroDetailView {
           const r = this.store.upgradeHero(this.currentHeroId);
           if (r.ok) {
             AudioManager.inst.playSfx('sfx_levelup', 0.65);
-            this.render();
+            if (!updateLabelsLight()) this.render();
             return !needsTierBreakthrough(this.store.data.heroes[this.currentHeroId]);
           }
           this.deps.onToast(r.message);
@@ -336,7 +356,7 @@ export class HeroDetailView {
           const r = this.store.upgradeHero(this.currentHeroId);
           if (r.ok) {
             AudioManager.inst.playSfx('sfx_levelup', 0.7);
-            this.render();
+            if (!updateLabelsLight()) this.render();
           } else if (r.missingId && this.deps.modalQueue) {
             this.deps.modalQueue.showResourceShortage({
               resourceId: r.missingId,
