@@ -1,0 +1,75 @@
+{
+  "sourceDoc": "docs/RESOURCE_ART_PRODUCTION_TABLE.md",
+  "items": [
+    {
+      "id": "icon_food",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_food.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a wooden steamer basket filled with three plump fluffy steaming white Chinese buns (baozi), warm golden rim glow"
+    },
+    {
+      "id": "icon_wood",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_wood.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a neat bundle of three warm brown wooden logs tied tightly with a red silk rope, cute stylized wood grain"
+    },
+    {
+      "id": "icon_iron",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_iron.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a gleaming dark-blue mystical iron ingot bar with subtle cyan metallic sheen and ancient cloud engraving"
+    },
+    {
+      "id": "icon_recruit_token",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_recruit_token.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, an ornate crimson and gold ancient Chinese imperial recruitment wooden plaque token with a red silk tassel"
+    },
+    {
+      "id": "icon_tier_token",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_tier_token.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a glowing emerald jade twin-fish military tally token (yufu) with golden filigree trim and soft green aura"
+    },
+    {
+      "id": "icon_any_soul",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_any_soul.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a radiant rainbow-iridescent immortal spirit pearl orb floating with swirling golden mist"
+    },
+    {
+      "id": "icon_recruit_seal",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_recruit_seal.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a carved crimson jade and gilded bronze ancient Chinese official square seal stamp with a cute lion knob on top"
+    },
+    {
+      "id": "icon_speed_token",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_speed_token.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a golden ancient hourglass with a pair of glowing white angel wings on the sides, bright cyan sand inside"
+    },
+    {
+      "id": "icon_sweep_token",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_sweep_token.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, an ancient bronze command arrow token wrapped with glowing golden flame ribbon, crisp heroic silhouette"
+    },
+    {
+      "id": "icon_faction_soul",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "icon_faction_soul.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI item icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a faceted pale-gold ancient spirit soul crystal gem emitting warm starlight sparkles"
+    }
+  ]
+}

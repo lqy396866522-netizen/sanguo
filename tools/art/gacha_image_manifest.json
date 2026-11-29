@@ -1,0 +1,66 @@
+{
+  "sourceDoc": "docs/GACHA_ART_PRODUCTION_TABLE.md",
+  "items": [
+    {
+      "id": "bg_gacha_hall",
+      "destDir": "assets/resources/art/gacha",
+      "destFile": "bg_gacha_hall.jpg",
+      "aspectRatio": "9:16",
+      "output_format": "jpeg",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy mobile game recruitment hall background, vertical 9:16 composition, cozy sunlit wooden classical Chinese study room with circular moon window showing misty bamboo mountains outside, warm wooden desk in the lower foreground left clean and open for UI cards, celadon vase with scrolls on the side, soft warm golden sunlight, clean uncluttered composition, cel-shaded hand-painted style, no characters, no text, no watermark"
+    },
+    {
+      "id": "card_pool_immortal",
+      "destDir": "assets/resources/art/gacha",
+      "destFile": "card_pool_immortal.png",
+      "aspectRatio": "3:4",
+      "size": "1024x1365",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy vertical ornate recruitment card plaque, cyan and gold celestial jade border with auspicious clouds and glowing golden crane feather emblem in center, thick dark brown outline, vibrant hand-painted game UI, isolated on pure solid white background, no text, no watermark, portrait 3:4"
+    },
+    {
+      "id": "card_pool_demon",
+      "destDir": "assets/resources/art/gacha",
+      "destFile": "card_pool_demon.png",
+      "aspectRatio": "3:4",
+      "size": "1024x1365",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy vertical ornate recruitment card plaque, mystical violet and gold border with swirling spirit fox-fire and crescent moon emblem in center, thick dark brown outline, vibrant hand-painted game UI, isolated on pure solid white background, no text, no watermark, portrait 3:4"
+    },
+    {
+      "id": "card_pool_general",
+      "destDir": "assets/resources/art/gacha",
+      "destFile": "card_pool_general.png",
+      "aspectRatio": "3:4",
+      "size": "1024x1365",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy vertical ornate recruitment card plaque, crimson lacquer and gilded bronze border with crossed halberds and fierce golden tiger emblem in center, thick dark brown outline, vibrant hand-painted game UI, isolated on pure solid white background, no text, no watermark, portrait 3:4"
+    },
+    {
+      "id": "card_pool_strategist",
+      "destDir": "assets/resources/art/gacha",
+      "destFile": "card_pool_strategist.png",
+      "aspectRatio": "3:4",
+      "size": "1024x1365",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy vertical ornate recruitment card plaque, sapphire blue and silver border with white feather fan and glowing golden bagua emblem in center, thick dark brown outline, vibrant hand-painted game UI, isolated on pure solid white background, no text, no watermark, portrait 3:4"
+    },
+    {
+      "id": "gacha_shop",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "gacha_shop.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a miniature gilded wooden Chinese treasure pavilion shop stall with glowing red lantern and golden token coins"
+    },
+    {
+      "id": "gacha_recommend",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "gacha_recommend.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, three crossed crimson and gold ancient Chinese military battle banners fluttering together with golden tassels"
+    },
+    {
+      "id": "gacha_blessing",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "gacha_blessing.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a radiant golden fortune wheel compass medallion surrounded by glowing stars and lucky red clouds"
+    }
+  ]
+}

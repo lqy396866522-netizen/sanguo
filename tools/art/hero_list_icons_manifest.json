@@ -1,0 +1,61 @@
+{
+  "sourceDoc": "docs/HERO_LIST_ART_PRODUCTION_TABLE.md",
+  "items": [
+    {
+      "id": "tool_batch_star",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "tool_batch_star.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, a glowing golden five-pointed star emblem with a bright upward golden energy arrow and tiny sparkles"
+    },
+    {
+      "id": "tool_codex",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "tool_codex.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, an open ancient Chinese gilded bamboo scroll encyclopedia book with jade bookmark ribbon and soft warm glow"
+    },
+    {
+      "id": "tool_bond",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "tool_bond.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, two interlocking glowing crimson and gold Chinese jade pendants tied together with a traditional lucky red silk knot"
+    },
+    {
+      "id": "tool_master",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "tool_master.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game UI icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, soft glossy highlight, centered single object, isolated on pure solid white background, no text, no watermark, no frame, square 1:1, an ornate golden ancient Chinese grand commander crown headdress inlaid with a glowing ruby gem"
+    },
+    {
+      "id": "faction_immortal",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "faction_immortal.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game faction emblem icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, centered circular medallion, isolated on pure solid white background, no text, no watermark, square 1:1, a cyan and gold celestial jade badge with auspicious clouds and glowing golden taiji aura"
+    },
+    {
+      "id": "faction_demon",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "faction_demon.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game faction emblem icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, centered circular medallion, isolated on pure solid white background, no text, no watermark, square 1:1, a mystical purple and gold phantom spirit badge with swirling violet fox-fire flame emblem"
+    },
+    {
+      "id": "faction_general",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "faction_general.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game faction emblem icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, centered circular medallion, isolated on pure solid white background, no text, no watermark, square 1:1, a heroic crimson and gilded bronze war shield badge embossed with a fierce golden tiger head"
+    },
+    {
+      "id": "faction_strategist",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "faction_strategist.png",
+      "aspectRatio": "1:1",
+      "prompt": "Q-version cute 2.5D Chinese ancient fantasy game faction emblem icon, clean thick dark brown outline, vibrant saturated cel-shaded hand-painted style, centered circular medallion, isolated on pure solid white background, no text, no watermark, square 1:1, a refined sapphire-blue and silver strategist badge featuring an elegant white feather fan and glowing bagua pattern"
+    }
+  ]
+}
