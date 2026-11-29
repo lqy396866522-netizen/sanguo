@@ -182,11 +182,11 @@ export class BattleView extends Component {
   private hudRefreshTimer = 0;
   private settled = false;
 
-  /** 普攻弹道双模式对比：sprite=轻量贴图旋转动画，vector=纯代码矢量刀气/箭矢/拖尾 */
+  /** 普攻弹道双模式对比：sprite=2x2抽帧贴图序列动画，vector=纯代码矢量刀气/箭矢/拖尾 */
   private projectileMode: 'sprite' | 'vector' = 'sprite';
   private projLayer!: Node;
-  private projPool: Node[] = [];
-  private projSpriteFrames: Record<string, SpriteFrame> = {};
+  private projPool: Array<{ node: Node; player: SpriteSheetPlayer; kind: string }> = [];
+  private projFrameSheets: Record<string, SpriteFrame[]> = {};
   private lblProjMode!: Label;
 
   init(
@@ -273,12 +273,11 @@ export class BattleView extends Component {
 
     this.projLayer = createNode('ProjectileLayer', BATTLE_WIDTH, BATTLE_HEIGHT, this.fieldNode, 0, 0);
     this.projPool = [];
-    for (const kind of ['slash', 'arrow', 'fire', 'orb'] as const) {
-      void ArtAssetManager.inst.loadTexture('art_battle', `projectiles/proj_${kind}`).then((tex) => {
+    for (const kind of ['slash', 'axe', 'arrow', 'fire', 'ghost', 'charm'] as const) {
+      const sheetPath = `projectiles/proj_${kind}_2x2_4f`;
+      void ArtAssetManager.inst.loadTexture('art_battle', sheetPath).then((tex) => {
         if (!tex || !this.node.isValid) return;
-        const sf = new SpriteFrame();
-        sf.texture = tex;
-        this.projSpriteFrames[kind] = sf;
+        this.projFrameSheets[kind] = sliceTextureFrames(`art_battle:${sheetPath}`, tex, parseSheetSpec(sheetPath));
       });
     }
 
@@ -294,7 +293,7 @@ export class BattleView extends Component {
     this.heroAnims = [];
     for (const h of this.world.heroes) {
       const spreadX = BATTLE_WIDTH / 2 + (h.x - BATTLE_WIDTH / 2) * 1.08;
-      const staggerY = h.slotIndex % 2 === 0 ? HERO_Y + 26 : HERO_Y - 36;
+      const staggerY = h.slotIndex % 2 === 0 ? HERO_Y + 38 : HERO_Y - 22;
       const p = this.toFieldLocal(spreadX, staggerY);
       const badge = createNode(`HeroBadge_${h.slotIndex}`, 112, 124, this.fieldNode, p.x, p.y);
       drawBox(badge, 100, 102, '#111827', 16, RARITY_COLORS[h.config.rarity], 2.5, 220);
@@ -493,7 +492,7 @@ export class BattleView extends Component {
       this.lblProjMode.string = this.projectileMode === 'sprite' ? '弹道:贴图' : '弹道:矢量';
       showToast(
         this.modalLayer,
-        this.projectileMode === 'sprite' ? '已切换：贴图弹道动画（PNG旋转）' : '已切换：矢量弹道动画（刀气/羽箭/拖尾）',
+        this.projectileMode === 'sprite' ? '已切换：抽帧贴图弹道动画（2×2序列帧）' : '已切换：矢量弹道动画（刀气/羽箭/拖尾）',
       );
     });
 
@@ -896,12 +895,14 @@ export class BattleView extends Component {
       }
     }
 
-    // 5. 弹道双模式绘制（sprite=对象池贴图旋转；vector=矢量刀气/羽箭/法球拖尾）
-    const resolveProjKind = (heroId: string): 'slash' | 'arrow' | 'fire' | 'orb' => {
+    // 5. 弹道双模式绘制（sprite=2x2抽帧贴图序列帧；vector=矢量刀气/羽箭/法球拖尾）
+    const resolveProjKind = (heroId: string): 'slash' | 'axe' | 'arrow' | 'fire' | 'ghost' | 'charm' => {
       if (heroId === 'mulan' || heroId === 'baiqi' || heroId === 'erlangshen') return 'arrow';
-      if (heroId === 'guanyu' || heroId === 'xiangyu' || heroId === 'niumowang' || heroId === 'libai') return 'slash';
+      if (heroId === 'niumowang' || heroId === 'xiangyu') return 'axe';
+      if (heroId === 'guanyu' || heroId === 'libai') return 'slash';
       if (heroId === 'wukong' || heroId === 'nezha') return 'fire';
-      return 'orb';
+      if (heroId === 'baigu' || heroId === 'panguan') return 'ghost';
+      return 'charm';
     };
 
     let usedSpriteIdx = 0;
@@ -910,25 +911,26 @@ export class BattleView extends Component {
       const heroId = this.world.heroes[proj.slotIndex]?.config.id ?? '';
       const kind = resolveProjKind(heroId);
       const angRad = Math.atan2(proj.vy, proj.vx);
-      const sf = this.projectileMode === 'sprite' ? this.projSpriteFrames[kind] : undefined;
+      const frames = this.projectileMode === 'sprite' ? this.projFrameSheets[kind] : undefined;
 
-      if (sf && this.projLayer?.isValid) {
-        let node = this.projPool[usedSpriteIdx];
-        if (!node || !node.isValid) {
-          node = createNode(`ProjSpr_${usedSpriteIdx}`, 36, 36, this.projLayer, p.x, p.y);
-          node.addComponent(Sprite);
-          this.projPool[usedSpriteIdx] = node;
+      if (frames && frames.length > 0 && this.projLayer?.isValid) {
+        let entry = this.projPool[usedSpriteIdx];
+        if (!entry || !entry.node.isValid) {
+          const node = createNode(`ProjSpr_${usedSpriteIdx}`, 54, 54, this.projLayer, p.x, p.y);
+          const player = node.addComponent(SpriteSheetPlayer);
+          entry = { node, player, kind: '' };
+          this.projPool[usedSpriteIdx] = entry;
         }
         usedSpriteIdx += 1;
-        node.active = true;
-        node.setPosition(p.x, p.y, 0);
-        node.angle = (angRad * 180) / Math.PI;
-        const size = Math.max(26, proj.radius * 3.1);
-        const ut = node.getComponent(UITransform);
+        entry.node.active = true;
+        entry.node.setPosition(p.x, p.y, 0);
+        entry.node.angle = kind === 'axe' ? 0 : (angRad * 180) / Math.PI;
+        const size = Math.max(46, proj.radius * 4.8);
+        const ut = entry.node.getComponent(UITransform);
         if (ut) ut.setContentSize(size, size);
-        const sp = node.getComponent(Sprite);
-        if (sp && sp.spriteFrame !== sf) {
-          sp.spriteFrame = sf;
+        if (entry.kind !== kind) {
+          entry.kind = kind;
+          entry.player.playFrames(frames, { fps: 12, loop: true });
         }
         continue;
       }
@@ -940,7 +942,7 @@ export class BattleView extends Component {
       const perpY = cos;
       const r = Math.max(6, proj.radius);
 
-      if (kind === 'slash') {
+      if (kind === 'slash' || kind === 'axe') {
         g.strokeColor = hexColor(proj.colorHex, 240);
         g.lineWidth = 4.5;
         g.arc(p.x - cos * r * 0.4, p.y - sin * r * 0.4, r * 1.4, angRad - 0.95, angRad + 0.95, false);
@@ -966,7 +968,7 @@ export class BattleView extends Component {
         g.close();
         g.fill();
       } else {
-        // fire / orb：渐变尾焰锥 + 高亮核心
+        // fire / ghost / charm：渐变尾焰锥 + 高亮核心
         const tailX = p.x - cos * r * 2.4;
         const tailY = p.y - sin * r * 2.4;
         g.fillColor = hexColor(proj.colorHex, 130);
@@ -984,8 +986,11 @@ export class BattleView extends Component {
 
     // 隐藏对象池中本帧未使用的精灵节点
     for (let i = usedSpriteIdx; i < this.projPool.length; i++) {
-      const n = this.projPool[i];
-      if (n && n.isValid && n.active) n.active = false;
+      const entry = this.projPool[i];
+      if (entry && entry.node.isValid && entry.node.active) {
+        entry.node.active = false;
+        entry.kind = '';
+      }
     }
   }
 

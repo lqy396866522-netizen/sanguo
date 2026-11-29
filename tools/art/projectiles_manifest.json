@@ -1,0 +1,47 @@
+{
+  "sourceDoc": "battle_projectiles_2x2_4f",
+  "items": [
+    {
+      "id": "proj_slash_2x2_4f",
+      "destDir": "tools/art/ige_inbox/projectiles",
+      "destFile": "proj_slash_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 animation frames for a 2D Chinese fantasy mobile game attack projectile, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text, NO numbers. Each frame shows a glowing cyan and golden crescent sword slash energy wave flying toward the right (+X direction) with dynamic motion trail sparkles, progressing smoothly across the 4 frames, vibrant cel-shaded game VFX style"
+    },
+    {
+      "id": "proj_axe_2x2_4f",
+      "destDir": "tools/art/ige_inbox/projectiles",
+      "destFile": "proj_axe_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 animation frames for a 2D Chinese fantasy mobile game spinning battle axe projectile, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text, NO numbers. Each frame shows a stylized Q-version bronze and gold double-headed battle axe rotating 90 degrees clockwise per frame with fiery orange motion blur arc, vibrant cel-shaded game VFX style"
+    },
+    {
+      "id": "proj_arrow_2x2_4f",
+      "destDir": "tools/art/ige_inbox/projectiles",
+      "destFile": "proj_arrow_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 animation frames for a 2D Chinese fantasy mobile game flying arrow projectile, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text, NO numbers. Each frame shows a sharp golden feathered war arrow pointing strictly to the right (+X direction) with pulsing crimson and gold wind-stream energy tail, progressing smoothly across 4 frames, vibrant cel-shaded game VFX style"
+    },
+    {
+      "id": "proj_fire_2x2_4f",
+      "destDir": "tools/art/ige_inbox/projectiles",
+      "destFile": "proj_fire_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 animation frames for a 2D Chinese fantasy mobile game fireball projectile, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text, NO numbers. Each frame shows a blazing crimson-orange phoenix fireball comet flying toward the right (+X direction) with flickering golden flame tail and sparks, progressing smoothly across 4 frames, vibrant cel-shaded game VFX style"
+    },
+    {
+      "id": "proj_ghost_2x2_4f",
+      "destDir": "tools/art/ige_inbox/projectiles",
+      "destFile": "proj_ghost_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 animation frames for a 2D Chinese fantasy mobile game nether soul projectile, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text, NO numbers. Each frame shows an eerie violet-jade underworld spirit flame dart with ink-brush energy wisps flying toward the right (+X direction), progressing smoothly across 4 frames, vibrant cel-shaded game VFX style"
+    },
+    {
+      "id": "proj_charm_2x2_4f",
+      "destDir": "tools/art/ige_inbox/projectiles",
+      "destFile": "proj_charm_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 animation frames for a 2D Chinese fantasy mobile game Taoist talisman spell projectile, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text, NO numbers. Each frame shows a glowing jade and rose-gold Chinese mystic talisman petal dart flying toward the right (+X direction) with shimmering star aura, progressing smoothly across 4 frames, vibrant cel-shaded game VFX style"
+    }
+  ]
+}
