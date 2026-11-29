@@ -10,6 +10,7 @@ import {
   createNode,
   DESIGN_H,
   DESIGN_W,
+  destroyChildren,
   drawBox,
 } from './UIKit';
 
@@ -102,13 +103,13 @@ export class GuideOverlay {
   }
 
   private hide(): void {
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
     this.root.active = false;
     this.lastTargetNode = null;
   }
 
   private renderHoleMask(step: number, bubbleText: string, target: Node): void {
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
     this.root.active = true;
 
     const rootUt = this.root.getComponent(UITransform);

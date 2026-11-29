@@ -14,6 +14,7 @@ import {
   createButton,
   createLabel,
   createNode,
+  destroyChildren,
   drawBox,
   formatNum,
   RARITY_COLORS,
@@ -66,7 +67,7 @@ export class FormationView {
 
   render(): void {
     this.clearDragVisuals();
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
 
     const bg = createNode('Bg', 750, 1334, this.root, 0, 0);
     drawBox(bg, 750, 1334, '#1B110C', 0);

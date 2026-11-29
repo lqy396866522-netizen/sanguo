@@ -27,6 +27,7 @@ import {
   createButton,
   createLabel,
   createNode,
+  destroyChildren,
   drawBox,
   formatNum,
   RARITY_COLORS,
@@ -91,7 +92,7 @@ export class HeroTeamView {
   }
 
   render(): void {
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
     this.slotLvLabels.clear();
     this.rowUpdaters.clear();
     this.renderTeamPanel();

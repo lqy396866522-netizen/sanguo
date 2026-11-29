@@ -160,6 +160,20 @@ export function createNode(name: string, w: number, h: number, parent?: Node, x 
   return n;
 }
 
+/**
+ * 彻底销毁并移除所有子节点（避免仅调用 removeAllChildren() 导致游离节点与 GPU 纹理/Graphics 缓冲泄漏）
+ */
+export function destroyChildren(parent: Node | null | undefined): void {
+  if (!parent || !parent.isValid) return;
+  const children = parent.children.slice();
+  for (const child of children) {
+    if (child && child.isValid) {
+      child.destroy();
+    }
+  }
+  parent.removeAllChildren();
+}
+
 export function drawBox(
   node: Node,
   w: number,

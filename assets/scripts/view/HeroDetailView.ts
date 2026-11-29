@@ -24,6 +24,7 @@ import {
   createButton,
   createLabel,
   createNode,
+  destroyChildren,
   drawBox,
   formatNum,
   RARITY_COLORS,
@@ -74,7 +75,7 @@ export class HeroDetailView {
   }
 
   render(): void {
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
     const cfg = HERO_MAP[this.currentHeroId];
     const hs = this.store.data.heroes[this.currentHeroId];
     if (!cfg || !hs) {

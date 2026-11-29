@@ -18,6 +18,7 @@ import {
   createNode,
   DESIGN_H,
   DESIGN_W,
+  destroyChildren,
   drawBox,
   formatNum,
   showToast,
@@ -56,7 +57,7 @@ export function showReviveInterceptPopup(
   onReviveSuccess: () => void,
   onGiveUp: () => void,
 ): void {
-  modalLayer.removeAllChildren();
+  destroyChildren(modalLayer);
   const mask = createNode('ReviveMask', DESIGN_W, DESIGN_H, modalLayer, 0, 0);
   drawBox(mask, DESIGN_W, DESIGN_H, '#020617', 0, undefined, 0, 215);
 
@@ -112,7 +113,7 @@ export function showReviveInterceptPopup(
     if (remainSec <= 0) {
       finished = true;
       clearInterval(timerId);
-      modalLayer.removeAllChildren();
+      destroyChildren(modalLayer);
       onGiveUp();
     }
   }, 1000);
@@ -131,7 +132,7 @@ export function showReviveInterceptPopup(
       if (adRes.completed) {
         stopAndClean();
         AudioManager.inst.playSfx('sfx_levelup', 0.9);
-        modalLayer.removeAllChildren();
+        destroyChildren(modalLayer);
         onReviveSuccess();
       } else {
         showToast(modalLayer, adRes.reason ?? '广告未播放完成，未消耗次数');
@@ -147,7 +148,7 @@ export function showReviveInterceptPopup(
     if (finished) return;
     stopAndClean();
     AudioManager.inst.playSfx('sfx_click', 0.7);
-    modalLayer.removeAllChildren();
+    destroyChildren(modalLayer);
     onGiveUp();
   }, 22);
 }
@@ -226,7 +227,7 @@ export function showVictoryResultPopup(
   reward: BattleEndRewardData,
   cb: VictoryPopupCallbacks,
 ): void {
-  modalLayer.removeAllChildren();
+  destroyChildren(modalLayer);
   const mask = createNode('VictoryMask', DESIGN_W, DESIGN_H, modalLayer, 0, 0);
   drawBox(mask, DESIGN_W, DESIGN_H, '#020617', 0, undefined, 0, 220);
 
@@ -346,7 +347,7 @@ export function showVictoryResultPopup(
   let doubleClaimed = false;
   const doubleContainer = createNode('DoubleWrap', 580, 74, box, 0, -132);
   const renderDoubleBtn = () => {
-    doubleContainer.removeAllChildren();
+    destroyChildren(doubleContainer);
     const used = store.getDailyAdUsed('battle_double');
     const remain = Math.max(0, AD_DAILY_LIMITS.battle_double - used);
     const canDouble = !doubleClaimed && remain > 0 && (reward.gold > 0 || reward.expPill > 0 || reward.stone > 0);
@@ -391,7 +392,7 @@ export function showVictoryResultPopup(
   if (stars === 3) {
     const shareWrap = createNode('ShareWrap', 540, 56, box, 0, -214);
     const renderShareBtn = () => {
-      shareWrap.removeAllChildren();
+      destroyChildren(shareWrap);
       const sharedToday = store.getDailyAdUsed('daily_share') >= AD_DAILY_LIMITS.daily_share;
       createButton(
         sharedToday ? '炫耀三星战绩（分享给好友）' : '炫耀三星战绩（每日首享送招贤令 ×1）',
@@ -462,7 +463,7 @@ export function showDefeatDiagnosisPopup(
   suggestions: DefeatDiagnosisItem[],
   cb: DefeatPopupCallbacks,
 ): void {
-  modalLayer.removeAllChildren();
+  destroyChildren(modalLayer);
   const mask = createNode('DefeatMask', DESIGN_W, DESIGN_H, modalLayer, 0, 0);
   drawBox(mask, DESIGN_W, DESIGN_H, '#020617', 0, undefined, 0, 220);
 

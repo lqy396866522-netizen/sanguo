@@ -13,6 +13,7 @@ import {
   createNode,
   DESIGN_H,
   DESIGN_W,
+  destroyChildren,
   drawBox,
   formatNum,
   RARITY_COLORS,
@@ -67,7 +68,7 @@ export class BagView {
 
   render(): void {
     if (!this.root.isValid) return;
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
 
     const items = this.store.getBagItems(this.activeCategory);
     const redDots = this.store.getBagCategoryRedDots();

@@ -21,6 +21,7 @@ import {
   createNode,
   DESIGN_H,
   DESIGN_W,
+  destroyChildren,
   drawBox,
   formatNum,
 } from './UIKit';
@@ -74,8 +75,8 @@ export function showDebugPanelPopup(
   ];
 
   const renderBody = () => {
-    tabBar.removeAllChildren();
-    body.removeAllChildren();
+    destroyChildren(tabBar);
+    destroyChildren(body);
 
     tabs.forEach((t, idx) => {
       const sel = activeTab === t.key;

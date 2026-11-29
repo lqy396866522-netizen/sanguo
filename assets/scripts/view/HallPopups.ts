@@ -15,6 +15,7 @@ import {
   createNode,
   DESIGN_H,
   DESIGN_W,
+  destroyChildren,
   drawBox,
   formatNum,
 } from './UIKit';
@@ -98,8 +99,8 @@ export function showPlayerInfoPopup(
   ];
 
   const renderContent = () => {
-    tabBar.removeAllChildren();
-    body.removeAllChildren();
+    destroyChildren(tabBar);
+    destroyChildren(body);
 
     tabs.forEach((t, idx) => {
       const selected = activeTab === t.key;

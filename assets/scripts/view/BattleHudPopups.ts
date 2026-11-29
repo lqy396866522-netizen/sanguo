@@ -10,6 +10,7 @@ import {
   createNode,
   DESIGN_H,
   DESIGN_W,
+  destroyChildren,
   drawBox,
   formatNum,
   TRAIT_COLORS,
@@ -53,8 +54,8 @@ export function showDetailedBattleStatsPopup(
   const body = createNode('StatsBody', 590, 420, panel, 0, -28);
 
   const renderBody = () => {
-    tabBar.removeAllChildren();
-    body.removeAllChildren();
+    destroyChildren(tabBar);
+    destroyChildren(body);
 
     createButton(
       '输出伤害榜',
@@ -218,7 +219,7 @@ export function showBattlePauseMenuPopup(
   // 快捷战斗设置（音乐 / 音效 / 震动）
   const setWrap = createNode('SetWrap', 500, 180, panel, 0, 102);
   const renderSettings = () => {
-    setWrap.removeAllChildren();
+    destroyChildren(setWrap);
     const s = store.data.settings;
     const items: Array<{ key: 'music' | 'sfx' | 'vibrate'; label: string }> = [
       { key: 'music', label: '背景音乐' },

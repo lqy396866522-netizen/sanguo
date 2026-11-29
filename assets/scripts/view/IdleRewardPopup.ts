@@ -19,6 +19,7 @@ import {
   createNode,
   DESIGN_H,
   DESIGN_W,
+  destroyChildren,
   drawBox,
   formatNum,
 } from './UIKit';
@@ -54,7 +55,7 @@ export function showPatrolEventPopup(
   const body = createNode('PatrolBody', 580, 320, panel, 0, -110);
 
   const renderResult = (outcomeText: string, rewardText: string) => {
-    body.removeAllChildren();
+    destroyChildren(body);
     const resBox = createNode('OutcomeBox', 566, 176, body, 0, 40);
     drawBox(resBox, 566, 176, '#3B2518', 14, '#86EFAC', 2);
     createLabel(outcomeText, 21, '#FEF08A', resBox, 0, 36, 520, Label.HorizontalAlign.LEFT);
@@ -174,7 +175,7 @@ export function showIdleRewardPopup(
 
   const renderBody = () => {
     if (!body.isValid || closed) return;
-    body.removeAllChildren();
+    destroyChildren(body);
 
     const pv = store.getIdlePreview();
     const idleData = store.data.idle ?? { lastClaimAt: store.data.lastIdleClaimMs, fastAdUsedToday: 0, fastGemUsedToday: 0 };

@@ -27,7 +27,7 @@ import { HallView } from './view/HallView';
 import { HeroTeamView } from './view/HeroTeamView';
 import { ModalQueue } from './view/ModalQueue';
 import { attachRedDot } from './view/RedDotView';
-import { createLabel, createNode, DESIGN_H, DESIGN_W, drawBox, showToast } from './view/UIKit';
+import { createLabel, createNode, DESIGN_H, DESIGN_W, destroyChildren, drawBox, showToast } from './view/UIKit';
 
 const { ccclass } = _decorator;
 
@@ -45,7 +45,10 @@ export class GameApp extends Component {
   private toastLayer!: Node;
 
   private activeTab: MainTab = 'hall';
-  private activeView: { destroy: () => void } | null = null;
+  private activeView: { render?: () => void; destroy: () => void } | null = null;
+  private tabContainers: Partial<Record<'hall' | 'team' | 'gacha', Node>> = {};
+  private tabViews: Partial<Record<'hall' | 'team' | 'gacha', { render: () => void; destroy: () => void }>> = {};
+  private lastSwitchAt = 0;
   private formationView: FormationView | null = null;
   private bagView: BagView | null = null;
   private battleNode: Node | null = null;
@@ -187,6 +190,7 @@ export class GameApp extends Component {
       const onRestored = () => {
         RuntimeDiagnostics.recordTrail('WebGL 上下文已恢复');
         if (this.toastLayer?.isValid) showToast(this.toastLayer, 'WebGL 上下文已恢复');
+        this.activeView?.render?.();
       };
       canvas.addEventListener('webglcontextlost', onLost);
       canvas.addEventListener('webglcontextrestored', onRestored);
@@ -246,7 +250,7 @@ export class GameApp extends Component {
 
   /** 存档双档均损坏时的强制模态兜底弹窗（【重试读取】/【重置新档】+ 二次确认） */
   private showSaveCorruptedModal(): void {
-    this.modalLayer.removeAllChildren();
+    destroyChildren(this.modalLayer);
     const mask = createNode('CorruptMask', DESIGN_W, DESIGN_H, this.modalLayer, 0, 0);
     drawBox(mask, DESIGN_W, DESIGN_H, '#000000', 0, undefined, 0, 195);
     mask.on(Node.EventType.TOUCH_END, () => {
@@ -280,7 +284,8 @@ export class GameApp extends Component {
       lockedUntil = Date.now() + 300;
       AudioManager.inst.playSfx('sfx_click', 0.7);
       if (this.store.reloadFromRepo()) {
-        this.modalLayer.removeAllChildren();
+        destroyChildren(this.modalLayer);
+        this.clearTabCache();
         this.switchTab('hall');
         showToast(this.toastLayer, '存档读取成功');
       } else {
@@ -341,14 +346,15 @@ export class GameApp extends Component {
     okBtn.on(Node.EventType.TOUCH_END, () => {
       AudioManager.inst.playSfx('sfx_click', 0.7);
       this.store.resetToFreshSave();
-      this.modalLayer.removeAllChildren();
+      destroyChildren(this.modalLayer);
+      this.clearTabCache();
       this.switchTab('hall');
       showToast(this.toastLayer, '已为您创建全新存档');
     });
   }
 
   private renderNavBar(): void {
-    this.navBar.removeAllChildren();
+    destroyChildren(this.navBar);
     // 图 2 同款暖棕木质底条 + 顶部浅金线
     drawBox(this.navBar, DESIGN_W, 120, '#593320', 0, '#D4A36A', 2.5);
 
@@ -403,8 +409,32 @@ export class GameApp extends Component {
     }
   }
 
+  private clearTabCache(): void {
+    for (const key of ['hall', 'team', 'gacha'] as const) {
+      const view = this.tabViews[key];
+      if (view) {
+        try {
+          view.destroy();
+        } catch {
+          // 忽略销毁期异常
+        }
+      }
+      const box = this.tabContainers[key];
+      if (box && box.isValid) {
+        box.destroy();
+      }
+    }
+    this.tabViews = {};
+    this.tabContainers = {};
+    this.activeView = null;
+    destroyChildren(this.pageLayer);
+  }
+
   private switchTab(tab: MainTab): void {
     if (this.battleNode) return;
+    const now = Date.now();
+    if (now - this.lastSwitchAt < 90 && this.tabViews[tab as 'hall' | 'team' | 'gacha']) return;
+    this.lastSwitchAt = now;
     RuntimeDiagnostics.recordTrail(`switchTab:${tab}`);
     const toast = (msg: string) => showToast(this.toastLayer, msg);
 
@@ -423,15 +453,32 @@ export class GameApp extends Component {
       return;
     }
 
+    const cacheKey = tab as 'hall' | 'team' | 'gacha';
     this.activeTab = tab;
-    this.activeView?.destroy();
-    this.activeView = null;
-    this.pageLayer.removeAllChildren();
     this.renderNavBar();
 
+    // 隐藏其他已缓存页签，仅显示目标页签（避免频繁销毁重建导致 WebGL 纹理/Graphics 抖动）
+    for (const key of ['hall', 'team', 'gacha'] as const) {
+      const box = this.tabContainers[key];
+      if (box && box.isValid) {
+        box.active = key === cacheKey;
+      }
+    }
+
     try {
+      const cachedView = this.tabViews[cacheKey];
+      const cachedBox = this.tabContainers[cacheKey];
+      if (cachedView && cachedBox && cachedBox.isValid) {
+        this.activeView = cachedView;
+        cachedView.render();
+        return;
+      }
+
+      const container = createNode(`TabPage_${cacheKey}`, DESIGN_W, DESIGN_H, this.pageLayer, 0, 0);
+      this.tabContainers[cacheKey] = container;
+
       if (tab === 'hall') {
-        this.activeView = new HallView(this.pageLayer, this.store, {
+        const hv = new HallView(container, this.store, {
           modalLayer: this.modalLayer,
           modalQueue: this.modalQueue,
           onStartBattle: (stageId) => this.enterBattle(stageId),
@@ -446,8 +493,10 @@ export class GameApp extends Component {
           },
           onToast: toast,
         });
+        this.tabViews.hall = hv;
+        this.activeView = hv;
       } else if (tab === 'team') {
-        this.activeView = new HeroTeamView(this.pageLayer, this.store, {
+        const tv = new HeroTeamView(container, this.store, {
           onToast: toast,
           modalQueue: this.modalQueue,
           redDot: this.redDot,
@@ -459,12 +508,16 @@ export class GameApp extends Component {
             else toast('该功能将在后续里程碑开放');
           },
         });
+        this.tabViews.team = tv;
+        this.activeView = tv;
       } else if (tab === 'gacha') {
-        this.activeView = new GachaView(this.pageLayer, this.store, {
+        const gv = new GachaView(container, this.store, {
           onToast: toast,
           modalQueue: this.modalQueue,
           onOpenFormation: () => this.openFormation(),
         });
+        this.tabViews.gacha = gv;
+        this.activeView = gv;
       }
     } catch (err) {
       const e = err as { message?: string; stack?: string };
@@ -540,9 +593,7 @@ export class GameApp extends Component {
       this.battleNode.destroy();
       this.battleNode = null;
     }
-    this.activeView?.destroy();
-    this.activeView = null;
-    this.pageLayer.removeAllChildren();
+    this.clearTabCache();
     this.navBar.active = false;
 
     this.battleNode = createNode('BattleRoot', DESIGN_W, DESIGN_H, this.pageLayer, 0, 0);

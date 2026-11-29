@@ -48,6 +48,7 @@ import {
   createButton,
   createLabel,
   createNode,
+  destroyChildren,
   drawBox,
   formatNum,
   hexColor,
@@ -241,7 +242,7 @@ export class BattleView extends Component {
   }
 
   private buildLayout(): void {
-    this.node.removeAllChildren();
+    destroyChildren(this.node);
 
     // 1. 全屏章节俯视角背景
     const bg = createNode('BattleBg', 750, 1334, this.node, 0, 0);
@@ -802,7 +803,7 @@ export class BattleView extends Component {
         const skey = activeStatuses.join(',');
         if (skey !== ctrl.lastStatusKey) {
           ctrl.lastStatusKey = skey;
-          ctrl.statusRow.removeAllChildren();
+          destroyChildren(ctrl.statusRow);
           const startX = -((activeStatuses.length - 1) * 20) / 2;
           activeStatuses.forEach((sk, idx) => {
             const sf = this.statusFrames.get(sk);
@@ -928,7 +929,7 @@ export class BattleView extends Component {
         const sig = list.map((t) => `${t.trait.id}:${t.stacks}`).join(',');
         if (sig !== this.lastTraitsSig) {
           this.lastTraitsSig = sig;
-          this.traitListWrap.removeAllChildren();
+          destroyChildren(this.traitListWrap);
           if (list.length === 0) {
             createLabel('升级解锁词条', 14, '#CBD5E1', this.traitListWrap, 0, 0, 142);
           } else {
@@ -1094,7 +1095,7 @@ export class BattleView extends Component {
 
     const body = createNode('Body', 500, 220, panel, 0, -10);
     const renderRows = () => {
-      body.removeAllChildren();
+      destroyChildren(body);
       const rows = [
         {
           label: '自动选词条（2秒后选推荐）',
@@ -1145,7 +1146,7 @@ export class BattleView extends Component {
 
     const renderModal = () => {
       this.clearPerkAutoTimer();
-      this.modalLayer.removeAllChildren();
+      destroyChildren(this.modalLayer);
       const mask = createNode('TraitMask', 750, 1334, this.modalLayer, 0, 0);
       drawBox(mask, 750, 1334, '#020617', 0, undefined, 0, 215);
 
@@ -1231,7 +1232,7 @@ export class BattleView extends Component {
         bindThrottleClick(card, () => {
           cancelAuto();
           AudioManager.inst.playSfx('sfx_card', 0.8);
-          this.modalLayer.removeAllChildren();
+          destroyChildren(this.modalLayer);
           this.world.chooseTrait(offer.trait.id);
           this.refreshHud();
         });
@@ -1312,7 +1313,7 @@ export class BattleView extends Component {
               const res = this.world.takeAllPendingTraits();
               if (res.ok) {
                 AudioManager.inst.playSfx('sfx_levelup', 0.9);
-                this.modalLayer.removeAllChildren();
+                destroyChildren(this.modalLayer);
                 this.refreshHud();
               }
             });
@@ -1339,7 +1340,7 @@ export class BattleView extends Component {
           const picked = currentOffers.find((o) => o.recommended) ?? currentOffers[0];
           if (picked && mask.isValid) {
             AudioManager.inst.playSfx('sfx_card', 0.8);
-            this.modalLayer.removeAllChildren();
+            destroyChildren(this.modalLayer);
             this.world.chooseTrait(picked.trait.id);
             this.refreshHud();
           }

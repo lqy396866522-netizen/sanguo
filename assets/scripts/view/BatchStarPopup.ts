@@ -10,6 +10,7 @@ import {
   createButton,
   createLabel,
   createNode,
+  destroyChildren,
   drawBox,
   RARITY_COLORS,
 } from './UIKit';
@@ -72,7 +73,7 @@ export class BatchStarPopup {
   }
 
   render(): void {
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
     const mask = createNode('Mask', 750, 1334, this.root, 0, 0);
     drawBox(mask, 750, 1334, '#000000', 0, undefined, 0, 185);
     mask.on(Node.EventType.TOUCH_END, () => this.destroy());

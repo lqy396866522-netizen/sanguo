@@ -26,6 +26,7 @@ import {
   createButton,
   createLabel,
   createNode,
+  destroyChildren,
   drawBox,
   formatNum,
 } from './UIKit';
@@ -136,7 +137,7 @@ export class HallView {
   }
 
   render(): void {
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
     const data = this.store.data;
     const stage = getStageConfig(data.currentStage);
     const power = this.store.getTeamPower();

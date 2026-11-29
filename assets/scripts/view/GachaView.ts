@@ -29,6 +29,7 @@ import {
   createButton,
   createLabel,
   createNode,
+  destroyChildren,
   drawBox,
   formatNum,
   RARITY_COLORS,
@@ -74,7 +75,7 @@ export class GachaView {
   }
 
   render(): void {
-    this.root.removeAllChildren();
+    destroyChildren(this.root);
 
     // 背景图（缺图自动暖棕古风底兜底）
     const bg = createNode('GachaBg', 750, 1140, this.root, 0, 0);
