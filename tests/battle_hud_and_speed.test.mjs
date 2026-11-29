@@ -60,22 +60,24 @@ test('M2-14 T-02: 3 倍速解锁条件（通关 1-5 或 VIP1）与词条折叠�
   const repo = new MemoryRepo();
   const store = new PlayerStore(repo);
 
-  // 初始未过 1-5 且 VIP0：切 3 倍速自动钳制为 x2
+  // 初始未过 1-5 且 VIP0：切 3/6 倍速自动钳制为 x2
   assert.equal(store.isSpeed3Unlocked(), false);
   assert.equal(store.setBattleSpeed(3), 2);
+  assert.equal(store.setBattleSpeed(6), 2);
   assert.equal(store.data.settings.speed, 2);
 
-  // 通关 1-5 后解锁 x3 并持久化
+  // 通关 1-5 后解锁 x3/x6 并持久化
   store.data.maxClearedStage = 5;
   assert.equal(store.isSpeed3Unlocked(), true);
   assert.equal(store.setBattleSpeed(3), 3);
+  assert.equal(store.setBattleSpeed(6), 6);
 
   // 词条折叠持久化
   assert.equal(store.toggleCollapsePerkPanel(), true);
   store.flush();
 
   const reloaded = new PlayerStore(repo);
-  assert.equal(reloaded.data.settings.speed, 3);
+  assert.equal(reloaded.data.settings.speed, 6);
   assert.equal(reloaded.data.settings.collapsePerkPanel, true);
 });
 

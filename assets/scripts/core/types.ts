@@ -330,7 +330,7 @@ export interface PlayerSettings {
   sfx: boolean;
   vibrate: boolean;
   powerSave: boolean;
-  speed: 1 | 2 | 3;
+  speed: 1 | 2 | 3 | 6;
   autoBattle: boolean;
   autoPerk: boolean;
   autoUlt: boolean;

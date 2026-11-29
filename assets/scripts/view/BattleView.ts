@@ -432,10 +432,11 @@ export class BattleView extends Component {
     }, 18);
 
     const speedBtn = createButton(`x${this.speedMult}`, 76, 46, '#1E3A8A', '#93C5FD', leftBar, 0, 96, () => {
-      const unlocked3 = this.store.isSpeed3Unlocked();
-      let next: 1 | 2 | 3 = this.speedMult === 1 ? 2 : this.speedMult === 2 ? 3 : 1;
-      if (next === 3 && !unlocked3) {
-        showToast(this.modalLayer, '通关 1-5 或达到 VIP1 解锁 3 倍速');
+      const unlockedHigh = this.store.isSpeed3Unlocked();
+      let next: 1 | 2 | 3 | 6 =
+        this.speedMult === 1 ? 2 : this.speedMult === 2 ? 3 : this.speedMult === 3 ? 6 : 1;
+      if (next > 2 && !unlockedHigh) {
+        showToast(this.modalLayer, '通关 1-5 或达到 VIP1 解锁 3/6 倍速');
         next = 1;
       }
       this.speedMult = this.store.setBattleSpeed(next);
@@ -548,7 +549,8 @@ export class BattleView extends Component {
     }
 
     if (!this.paused && this.world.status === 'running') {
-      const scaled = dt * this.speedMult;
+      const safeFrameDt = Math.min(dt, 0.1);
+      const scaled = safeFrameDt * this.speedMult;
       const steps = Math.max(1, Math.ceil(scaled / 0.033));
       const subDt = scaled / steps;
       for (let i = 0; i < steps; i++) {
@@ -1041,7 +1043,7 @@ export class BattleView extends Component {
     const leftSec = Math.max(0, Math.ceil(w.currentWaveDuration - w.waveElapsed));
     const timePart = w.waveIndex < w.totalWaves - 1 ? `下波 ${leftSec}s` : leftSec > 0 ? `狂暴 ${leftSec}s` : '狂暴中!';
     this.lblWave.string = `第 ${w.waveIndex + 1}/${w.totalWaves} 波 [${tag}]  ${timePart}  敌军 ${w.enemies.length}`;
-    this.lblLevel.string = `Lv.${w.battleLevel} (${w.exp}/${w.expToNext})`;
+    this.lblLevel.string = `Lv.${w.battleLevel} (${w.exp.toFixed(2)}/${w.expToNext})`;
 
     const expRatio = Math.min(1, w.exp / Math.max(1, w.expToNext));
     this.expBarGfx.clear();

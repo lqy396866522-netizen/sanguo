@@ -2034,12 +2034,12 @@ export class BattleWorld {
     if (rawExp <= 0) return 0;
     const delta = this.getExpectedBattleLevel() - this.battleLevel;
     const catchupMul = delta >= 3 ? 2.0 : delta >= 2 ? 1.5 : delta >= 1 ? 1.2 : 1.0;
-    const gained = rawExp * catchupMul;
-    this.exp += gained;
+    const gained = Math.round(rawExp * catchupMul * 100) / 100;
+    this.exp = Math.round((this.exp + gained) * 100) / 100;
     if (allowLevelUp && this.status === 'running' && this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {
       this.triggerLevelUp();
     }
-    return Number(gained.toFixed(2));
+    return gained;
   }
 
   // ============================================================
@@ -2048,7 +2048,7 @@ export class BattleWorld {
 
   private triggerLevelUp(): void {
     if (this.battleLevel >= MAX_BATTLE_LEVEL) return;
-    this.exp = Math.max(0, this.exp - this.expToNext);
+    this.exp = Math.round(Math.max(0, this.exp - this.expToNext) * 100) / 100;
     this.battleLevel += 1;
     this.expToNext = nextBattleLevelExp(this.battleLevel);
 

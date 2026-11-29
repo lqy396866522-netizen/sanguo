@@ -1258,9 +1258,9 @@ export class PlayerStore {
     return (this.state.maxClearedStage ?? 0) >= 5 || (this.state.profile?.vip ?? 0) >= 1;
   }
 
-  /** 持久化战斗倍速（未解锁 x3 时自动钳制至 x2） */
-  setBattleSpeed(speed: 1 | 2 | 3): 1 | 2 | 3 {
-    const safeSpeed: 1 | 2 | 3 = speed === 3 && !this.isSpeed3Unlocked() ? 2 : speed;
+  /** 持久化战斗倍速（未解锁高倍速时自动钳制至 x2，最高支持 x6） */
+  setBattleSpeed(speed: 1 | 2 | 3 | 6): 1 | 2 | 3 | 6 {
+    const safeSpeed: 1 | 2 | 3 | 6 = speed > 2 && !this.isSpeed3Unlocked() ? 2 : speed;
     if (this.state.settings) {
       this.state.settings.speed = safeSpeed;
       this.persist(false);
