@@ -1,4 +1,5 @@
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
+import { getNobilityConfig } from '../configs/NobilityConfigs.ts';
 import type { HeroSaveState, PlayerSaveData, Rarity, TeamBondSummary } from '../types.ts';
 
 export const STAR_UP_SHARD_COSTS = [20, 40, 80, 120]; // 旧版只读常量保留兼容
@@ -207,6 +208,42 @@ export function calcWallStats(wallLevel: number): { maxHp: number; damageReduce:
   const damageReduce = Math.min(0.4, Number(((wallLevel - 1) * 0.015).toFixed(3)));
   const upgradeGold = Math.round(180 * Math.pow(1.22, wallLevel - 1));
   return { maxHp, damageReduce, upgradeGold };
+}
+
+/**
+ * 城墙实战总属性拆解（基础城墙 + 上阵英雄守护折算 + 城主爵位城防加成）
+ */
+export function calcTotalWallBattleStats(
+  wallLevel: number,
+  nobilityLv: number,
+  teamHeroSaves: HeroSaveState[],
+): {
+  baseMaxHp: number;
+  heroGuardTotal: number;
+  heroGuardHpBonus: number;
+  nobilityBonusPct: number;
+  nobilityHpBonus: number;
+  maxHp: number;
+  damageReduce: number;
+  upgradeGold: number;
+} {
+  const base = calcWallStats(wallLevel);
+  const heroGuardTotal = teamHeroSaves.reduce((sum, hs) => sum + calcHeroGuard(hs), 0);
+  const heroGuardHpBonus = Math.round(heroGuardTotal * 8);
+  const nobility = getNobilityConfig(nobilityLv);
+  const nobilityBonusPct = nobility.wallHpBonusPct;
+  const subTotal = base.maxHp + heroGuardHpBonus;
+  const nobilityHpBonus = Math.round(subTotal * nobilityBonusPct);
+  return {
+    baseMaxHp: base.maxHp,
+    heroGuardTotal,
+    heroGuardHpBonus,
+    nobilityBonusPct,
+    nobilityHpBonus,
+    maxHp: subTotal + nobilityHpBonus,
+    damageReduce: base.damageReduce,
+    upgradeGold: base.upgradeGold,
+  };
 }
 
 /** 计算当前可领取的挂机收益 */

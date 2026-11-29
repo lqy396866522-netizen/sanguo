@@ -1,6 +1,7 @@
 import { AD_DAILY_LIMITS, type AdSceneKey } from '../core/AdService.ts';
 import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
+import { getNextNobilityConfig, getNobilityConfig } from '../core/configs/NobilityConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { evaluateTeamBonds } from '../core/meta/BondSystem.ts';
 import { computeBestLineup } from '../core/meta/FormationAdvisor.ts';
@@ -18,6 +19,7 @@ import {
   calcHeroPower,
   calcIdleRewards,
   calcTeamPower,
+  calcTotalWallBattleStats,
   calcWallStats,
   getHeroLevelUpCost,
   getHeroSynthSoulCost,
@@ -326,8 +328,20 @@ export class PlayerStore {
       .filter((x): x is HeroSaveState => Boolean(x));
   }
 
+  getNobilityLevel(): number {
+    return Math.max(1, this.state.wall?.nobilityLv ?? 1);
+  }
+
+  getNobilityConfig() {
+    return getNobilityConfig(this.getNobilityLevel());
+  }
+
+  getNextNobilityConfig() {
+    return getNextNobilityConfig(this.getNobilityLevel());
+  }
+
   getWallStats() {
-    return calcWallStats(this.state.wallLevel);
+    return calcTotalWallBattleStats(this.state.wallLevel, this.getNobilityLevel(), this.getTeamHeroSaves());
   }
 
   selectStage(stageId: number): void {
@@ -761,16 +775,148 @@ export class PlayerStore {
     return { succeeded, skipped };
   }
 
-  /** 城墙强化 */
-  upgradeWall(): { ok: boolean; message: string } {
+  /** 城墙强化（原子扣费并同步 wall.lv） */
+  upgradeWall(): {
+    ok: boolean;
+    message: string;
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+  } {
     const stats = calcWallStats(this.state.wallLevel);
-    if (this.state.gold < stats.upgradeGold) {
-      return { ok: false, message: `铜钱不足（需要 ${stats.upgradeGold}）` };
+    const spend = this.resources.spend({ coin: stats.upgradeGold }, 'wall_upgrade', false);
+    if (!spend.ok) {
+      return {
+        ok: false,
+        message: `铜钱不足（需要 ${stats.upgradeGold}）`,
+        missingId: 'coin',
+        currentAmount: this.resources.get('coin'),
+        requiredAmount: stats.upgradeGold,
+      };
     }
-    this.state.gold -= stats.upgradeGold;
     this.state.wallLevel += 1;
+    if (!this.state.wall) {
+      this.state.wall = { lv: this.state.wallLevel, traps: [null, null, null], nobilityLv: 1, lastSalaryDay: '' };
+    } else {
+      this.state.wall.lv = this.state.wallLevel;
+    }
     this.persist(false);
     return { ok: true, message: `城墙强化至 Lv.${this.state.wallLevel}` };
+  }
+
+  /** 检查是否满足爵位晋升条件 */
+  canPromoteNobility(): {
+    canPromote: boolean;
+    isMax: boolean;
+    reason?: string;
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+  } {
+    const next = this.getNextNobilityConfig();
+    if (!next) {
+      return { canPromote: false, isMax: true, reason: '已封极品爵位' };
+    }
+    if (this.state.wallLevel < next.reqWallLv) {
+      return { canPromote: false, isMax: false, reason: `需城墙达到 Lv.${next.reqWallLv}` };
+    }
+    if ((this.state.maxClearedStage ?? 0) < next.reqClearedStage) {
+      const ch = Math.floor((next.reqClearedStage - 1) / 5) + 1;
+      const st = ((next.reqClearedStage - 1) % 5) + 1;
+      return { canPromote: false, isMax: false, reason: `需通关主线 ${ch}-${st}` };
+    }
+    const curCoin = this.resources.get('coin');
+    if (curCoin < next.promoteCoin) {
+      return {
+        canPromote: false,
+        isMax: false,
+        reason: `铜钱不足（需要 ${next.promoteCoin}）`,
+        missingId: 'coin',
+        currentAmount: curCoin,
+        requiredAmount: next.promoteCoin,
+      };
+    }
+    return { canPromote: true, isMax: false };
+  }
+
+  /** 执行城主爵位晋升 */
+  promoteNobility(): {
+    ok: boolean;
+    message: string;
+    newLevel?: number;
+    newName?: string;
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+  } {
+    const check = this.canPromoteNobility();
+    const next = this.getNextNobilityConfig();
+    if (!check.canPromote || !next) {
+      return {
+        ok: false,
+        message: check.reason ?? '暂未满足晋升条件',
+        missingId: check.missingId,
+        currentAmount: check.currentAmount,
+        requiredAmount: check.requiredAmount,
+      };
+    }
+    const spend = this.resources.spend({ coin: next.promoteCoin }, 'nobility_promote', true);
+    if (!spend.ok) {
+      return {
+        ok: false,
+        message: `铜钱不足（需要 ${next.promoteCoin}）`,
+        missingId: 'coin',
+        currentAmount: this.resources.get('coin'),
+        requiredAmount: next.promoteCoin,
+      };
+    }
+    if (!this.state.wall) {
+      this.state.wall = { lv: this.state.wallLevel, traps: [null, null, null], nobilityLv: next.level, lastSalaryDay: '' };
+    } else {
+      this.state.wall.nobilityLv = next.level;
+    }
+    this.persist(true);
+    return {
+      ok: true,
+      message: `恭贺主公晋升【${next.name}】！城防血量加成 +${Math.round(next.wallHpBonusPct * 100)}%`,
+      newLevel: next.level,
+      newName: next.name,
+    };
+  }
+
+  /** 检查今日爵位俸禄是否可领（UTC+8 00:00 重置 + 防系统时间回退） */
+  canClaimNobilitySalary(nowMs: number = TimeService.now()): boolean {
+    const todayKey = TimeService.getBeijingDayKey(nowMs);
+    const lastKey = Number(this.state.wall?.lastSalaryDay || '0');
+    if (lastKey >= todayKey) return false;
+    return true;
+  }
+
+  /** 领取每日爵位俸禄 */
+  claimNobilitySalary(nowMs: number = TimeService.now()): {
+    ok: boolean;
+    message: string;
+    coin?: number;
+    gem?: number;
+  } {
+    if (!this.canClaimNobilitySalary(nowMs)) {
+      return { ok: false, message: '今日爵位俸禄已领取，明日 00:00 刷新' };
+    }
+    const cfg = this.getNobilityConfig();
+    this.resources.add({ coin: cfg.dailyCoin, gem: cfg.dailyGem }, 'nobility_salary', true);
+    const todayStr = String(TimeService.getBeijingDayKey(nowMs));
+    if (!this.state.wall) {
+      this.state.wall = { lv: this.state.wallLevel, traps: [null, null, null], nobilityLv: 1, lastSalaryDay: todayStr };
+    } else {
+      this.state.wall.lastSalaryDay = todayStr;
+    }
+    this.persist(true);
+    return {
+      ok: true,
+      message: `领取【${cfg.name}】俸禄：铜钱 +${cfg.dailyCoin}、元宝 +${cfg.dailyGem}`,
+      coin: cfg.dailyCoin,
+      gem: cfg.dailyGem,
+    };
   }
 
   private ensureIdleData(nowMs: number = TimeService.now()): NonNullable<PlayerSaveData['idle']> {

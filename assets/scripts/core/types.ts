@@ -255,6 +255,10 @@ export interface IdleSaveData {
 export interface WallSaveData {
   lv: number;
   traps: (string | null)[];
+  /** 城主爵位等级（1~9） */
+  nobilityLv?: number;
+  /** 最近领取每日俸禄的北京时间日期键（YYYY-MM-DD） */
+  lastSalaryDay?: string;
 }
 
 export interface TasksSaveData {

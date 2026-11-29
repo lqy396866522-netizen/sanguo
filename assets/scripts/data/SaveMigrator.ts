@@ -137,6 +137,8 @@ export function createInitialSaveV2(nowMs: number = TimeService.now()): PlayerSa
     wall: {
       lv: 1,
       traps: [null, null, null],
+      nobilityLv: 1,
+      lastSalaryDay: '',
     },
     tasks: {
       guideStep: 1,
@@ -241,8 +243,10 @@ export function syncLegacyToV2(save: PlayerSaveData, nowMs: number = TimeService
     }
   }
 
-  if (!save.wall) save.wall = { lv: save.wallLevel ?? 1, traps: [null, null, null] };
+  if (!save.wall) save.wall = { lv: save.wallLevel ?? 1, traps: [null, null, null], nobilityLv: 1, lastSalaryDay: '' };
   save.wall.lv = save.wallLevel ?? 1;
+  if (!save.wall.nobilityLv || save.wall.nobilityLv < 1) save.wall.nobilityLv = 1;
+  if (typeof save.wall.lastSalaryDay !== 'string') save.wall.lastSalaryDay = '';
 
   if (!save.stage) {
     save.stage = {

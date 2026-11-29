@@ -28,6 +28,7 @@ import { HeroTeamView } from './view/HeroTeamView';
 import { ModalQueue } from './view/ModalQueue';
 import { attachRedDot } from './view/RedDotView';
 import { createLabel, createNode, DESIGN_H, DESIGN_W, destroyChildren, drawBox, showToast } from './view/UIKit';
+import { WallView } from './view/WallView';
 
 const { ccclass } = _decorator;
 
@@ -46,8 +47,8 @@ export class GameApp extends Component {
 
   private activeTab: MainTab = 'hall';
   private activeView: { render?: () => void; destroy: () => void } | null = null;
-  private tabContainers: Partial<Record<'hall' | 'team' | 'gacha', Node>> = {};
-  private tabViews: Partial<Record<'hall' | 'team' | 'gacha', { render: () => void; destroy: () => void }>> = {};
+  private tabContainers: Partial<Record<'hall' | 'team' | 'gacha' | 'wall', Node>> = {};
+  private tabViews: Partial<Record<'hall' | 'team' | 'gacha' | 'wall', { render: () => void; destroy: () => void }>> = {};
   private lastSwitchAt = 0;
   private formationView: FormationView | null = null;
   private bagView: BagView | null = null;
@@ -414,7 +415,7 @@ export class GameApp extends Component {
   }
 
   private clearTabCache(): void {
-    for (const key of ['hall', 'team', 'gacha'] as const) {
+    for (const key of ['hall', 'team', 'gacha', 'wall'] as const) {
       const view = this.tabViews[key];
       if (view) {
         try {
@@ -437,32 +438,27 @@ export class GameApp extends Component {
   private switchTab(tab: MainTab): void {
     if (this.battleNode) return;
     const now = Date.now();
-    if (now - this.lastSwitchAt < 90 && this.tabViews[tab as 'hall' | 'team' | 'gacha']) return;
+    if (now - this.lastSwitchAt < 90 && this.tabViews[tab as 'hall' | 'team' | 'gacha' | 'wall']) return;
     this.lastSwitchAt = now;
     RuntimeDiagnostics.recordTrail(`switchTab:${tab}`);
     const toast = (msg: string) => showToast(this.toastLayer, msg);
 
-    // 「城镇」为三期建设占位；「城墙」点击直接快捷强化城墙
+    // 「城镇」将在 4.1 开放；「城墙」通关 1-2 后解锁独立页面
     if (tab === 'town') {
       toast('「城镇建设」将在下个版本开放，敬请期待！');
       return;
     }
-    if (tab === 'wall') {
-      const res = this.store.upgradeWall();
-      if (res.ok) AudioManager.inst.playSfx('sfx_levelup', 0.75);
-      toast(res.message);
-      if (this.activeTab === 'hall' && this.activeView) {
-        (this.activeView as HallView).render();
-      }
+    if (tab === 'wall' && (this.store.data.maxClearedStage ?? 0) < 2) {
+      toast('通关主线 1-2 后解锁「城墙与爵位」系统');
       return;
     }
 
-    const cacheKey = tab as 'hall' | 'team' | 'gacha';
+    const cacheKey = tab as 'hall' | 'team' | 'gacha' | 'wall';
     this.activeTab = tab;
     this.renderNavBar();
 
     // 隐藏其他已缓存页签，仅显示目标页签（避免频繁销毁重建导致 WebGL 纹理/Graphics 抖动）
-    for (const key of ['hall', 'team', 'gacha'] as const) {
+    for (const key of ['hall', 'team', 'gacha', 'wall'] as const) {
       const box = this.tabContainers[key];
       if (box && box.isValid) {
         box.active = key === cacheKey;
@@ -522,6 +518,19 @@ export class GameApp extends Component {
         });
         this.tabViews.gacha = gv;
         this.activeView = gv;
+      } else if (tab === 'wall') {
+        const wv = new WallView(container, this.store, {
+          onToast: toast,
+          modalQueue: this.modalQueue,
+          redDot: this.redDot,
+          onRoute: (target) => {
+            if (target === 'gacha' || target === 'gacha_shop') this.switchTab('gacha');
+            else if (target === 'team') this.switchTab('team');
+            else this.switchTab('hall');
+          },
+        });
+        this.tabViews.wall = wv;
+        this.activeView = wv;
       }
     } catch (err) {
       const e = err as { message?: string; stack?: string };

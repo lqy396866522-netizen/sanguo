@@ -235,7 +235,23 @@ export function createP0RedDotSystem(store: PlayerStore): {
     ['resource', 'stage', 'store'],
   );
 
-  sys.registerParent('tab.wall', ['tab.wall.upgrade'], () => (store.data.maxClearedStage ?? 0) >= 2);
+  sys.registerLeaf(
+    'tab.wall.nobility',
+    () => (store.canPromoteNobility().canPromote ? 1 : 0),
+    ['resource', 'stage', 'store'],
+  );
+
+  sys.registerLeaf(
+    'tab.wall.salary',
+    () => (store.canClaimNobilitySalary() ? 1 : 0),
+    ['store', 'daily_reset', 'app_show'],
+  );
+
+  sys.registerParent(
+    'tab.wall',
+    ['tab.wall.upgrade', 'tab.wall.nobility', 'tab.wall.salary'],
+    () => (store.data.maxClearedStage ?? 0) >= 2,
+  );
 
   // ---------------- 城镇 Tab（通关 1-3 未解锁守卫，P0 恒为 0） ----------------
   sys.registerLeaf('tab.town.idle', () => 0, ['stage']);
