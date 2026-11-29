@@ -28,10 +28,10 @@ class MemoryRepo {
   }
 }
 
-test('M2-12 T-01: 经验曲线 40+12*L、Lv.15 封顶与 6 色词条池完整性', () => {
-  assert.equal(nextBattleLevelExp(1), 52);
-  assert.equal(nextBattleLevelExp(3), 76);
-  assert.equal(MAX_BATTLE_LEVEL, 15);
+test('M2-12 T-01: v2 经验曲线 20+5.5*L、Lv.16 封顶与 6 色词条池完整性', () => {
+  assert.equal(nextBattleLevelExp(1), 26);
+  assert.equal(nextBattleLevelExp(3), 37);
+  assert.equal(MAX_BATTLE_LEVEL, 16);
   assert.equal(WALL_TRAIT_CONFIGS.length, 4);
   assert.equal(BOND_TRAIT_CONFIGS.length, 4);
   assert.equal(ALL_TRAIT_CONFIGS.length, 61);

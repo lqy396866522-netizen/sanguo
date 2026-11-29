@@ -1,0 +1,103 @@
+{
+  "sourceDoc": "enemies_v2_14_new_monsters_2x2_4f",
+  "items": [
+    {
+      "id": "enemy_M01_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M01_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 walking animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, ragged nimble demon militia foot soldier holding a wooden club, lightweight worn leather tunic, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M02_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M02_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 walking animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, mischievous demon arsonist militia soldier holding a blazing fire torch, crimson bandana, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M04_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M04_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 walking animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, iron-armored demon infantry warrior carrying a curved broadsword and steel pauldrons, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M05_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M05_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 walking animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, fierce demon squad captain wearing plumed bronze helmet with small crimson war banner on back and halberd, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M07_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M07_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 galloping animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, black-maned demon cavalry lancer riding an armored dark warhorse charging forward with long spear, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M08_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M08_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 running animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, sleek dark violet shadow wolf demon assassin with glowing cyan eyes and purple mist wisps, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M10_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M10_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 heavy marching animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, massive stone-armored rock giant golem demon with glowing amber cracks and stone club, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M11_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M11_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 heavy marching animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, armored ancient Chinese war elephant with bronze tusk blades and crimson battle saddle, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M12_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M12_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 marching animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, sturdy demon shieldbearer holding a large iron tower shield in front with short spear, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M13_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M13_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 marching animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, elite golden-obsidian heavy bastion shield guard holding an ornate glowing rune greatshield, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M15_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M15_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 walking animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, demon fire archer holding a recurve bow with burning flaming arrow and crimson hood, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M16_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M16_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 floating walking animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, dark purple robed demon sorcerer mage holding a glowing skull crystal staff, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M17_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M17_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 walking animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, eerie jade-green robed demon shaman medic holding a glowing emerald medicine gourd and talisman bell, cel-shaded cute Q-version hand-painted game sprite"
+    },
+    {
+      "id": "enemy_M18_2x2_4f",
+      "destDir": "tools/art/ige_inbox/enemies_v2",
+      "destFile": "enemy_M18_2x2_4f.png",
+      "aspectRatio": "1:1",
+      "prompt": "2x2 grid sprite sheet of 4 marching animation frames for a 2D Q-version Chinese ancient fantasy tower defense game enemy, arranged cleanly in 2 rows and 2 columns with equal spacing, NO grid lines, NO borders, isolated on pure solid white background, NO text. Front top-down view facing DOWN toward viewer, muscular demon war drummer wearing red war paint carrying a Chinese bronze war drum strapped in front with drumsticks, cel-shaded cute Q-version hand-painted game sprite"
+    }
+  ]
+}

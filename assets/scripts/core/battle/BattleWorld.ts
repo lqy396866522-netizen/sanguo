@@ -1,4 +1,12 @@
-import { ENEMY_TEMPLATES, getStageConfig } from '../configs/StageConfigs.ts';
+import { BALANCE, calcWaveHpScale } from './BudgetCalc.ts';
+import {
+  calcEffectiveMarchDist,
+  calcMonsterSpeedFromTtw,
+  LEGACY_KIND_TO_MONSTER_ID,
+  MONSTER_TEMPLATES,
+  resolveChapterSlotMonsters,
+} from '../configs/MonsterConfigs.ts';
+import { getStageConfig } from '../configs/StageConfigs.ts';
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
 import { getWeatherConfig, type WeatherConfig } from '../configs/WeatherConfigs.ts';
 import {
@@ -19,6 +27,7 @@ import type {
   EnemyRuntime,
   HeroRuntime,
   HeroSaveState,
+  MonsterId,
   ProjectileRuntime,
   ReactionKind,
   SkillSpec,
@@ -27,6 +36,7 @@ import type {
   TeamBondSummary,
   TraitConfig,
   TraitOffer,
+  WaveKind,
   WeatherId,
 } from '../types.ts';
 
@@ -35,17 +45,17 @@ export const BATTLE_HEIGHT = 960;
 export const WALL_Y = 140;
 export const HERO_Y = 68;
 export const HERO_SLOT_XS = [100, 220, 340, 460, 580];
-export const MAX_BATTLE_LEVEL = 15;
+export const MAX_BATTLE_LEVEL = 16;
 export const MAX_SUB_DT = 0.05; // M2-14 定长子步长，保证 x1/x2/x3 同种子零漂移
-export const BOSS_ENRAGE_HP_RATIO = 0.3;
+export const BOSS_ENRAGE_HP_RATIO = 0.35;
 export const FOCUS_DURATION = 4.0;
 export const FOCUS_COOLDOWN = 8.0;
 export const FOCUS_VULN_BONUS = 0.15;
 export const FOCUS_KILL_CD_REFUND = 2.0;
 
-/** M2-12 统一局内经验曲线（封顶 Lv.15） */
+/** v2 局内经验曲线（目标 16 次升级总需约 800 经验，对齐全局约 880 经验产出） */
 export function nextBattleLevelExp(level: number): number {
-  return 40 + 12 * Math.max(1, Math.floor(level));
+  return Math.round(20 + 5.5 * Math.max(1, Math.floor(level)));
 }
 
 export interface BattleInitInput {
@@ -59,11 +69,18 @@ export interface BattleInitInput {
   allowAdPerkActions?: boolean;
   weatherOverride?: WeatherId;
   seed?: number;
+  /** 离线校准用：靶场木桩模式或临时覆盖参数 */
+  rangeTestMode?: boolean;
+  hpBaseOverride?: number;
+  bossCOverride?: number;
 }
 
 interface PendingSpawn {
   time: number;
   kind: EnemyKind;
+  monsterId: MonsterId;
+  cOverride?: number;
+  hpMult: number;
 }
 
 /** 4 大反应的视觉配色与名称 */
@@ -141,12 +158,40 @@ export class BattleWorld {
   private wuzetianPassiveAtkPct = 0; // 女帝被动：不同阵营友军每名 +3% 攻击
   private lastVulnCritFxTime = -10;  // 节流天威易伤飘字
 
-  // 波次控制
+  // 波次控制（v2 固定时间轴推波、三波型与压力峰监控）
   waveIndex = 0;
   readonly totalWaves: number;
-  private waveElapsed = 0;
+  waveElapsed = 0;
+  currentWaveKind: WaveKind = 'opening';
+  currentWaveDuration = BALANCE.waveSec;
   private waveQueue: PendingSpawn[] = [];
-  private waveCooldown = 0;
+  private hpBase: number;
+  private bossCOverride?: number;
+  readonly rangeTestMode: boolean;
+
+  // v2 监控与防崩盘状态
+  peakAliveEnemies = 0;
+  leakedCount = 0;
+  bossSpawnedAt = -1;
+  bossKilledAt = -1;
+  bossOvertimeTicks = 0;
+  downAssistTriggered = 0;
+  private consecutiveHighPi = 0;
+  private nextWaveSoftMult = 1.0;
+  private nextWaveIntervalMult = 1.0;
+  private currentWaveTargetHpPool = 1;
+  private auraRefreshTimer = 0;
+  private wallBurnRemaining = 0;
+  private wallBurnDps = 0;
+  private wallBurnTick = 0;
+  killDepthByKind: Record<WaveKind, { sum: number; count: number }> = {
+    opening: { sum: 0, count: 0 },
+    build: { sum: 0, count: 0 },
+    pressure: { sum: 0, count: 0 },
+    form: { sum: 0, count: 0 },
+    release: { sum: 0, count: 0 },
+    boss: { sum: 0, count: 0 },
+  };
 
   // 实体集合
   heroes: HeroRuntime[] = [];
@@ -173,6 +218,9 @@ export class BattleWorld {
     this.autoUlt = input.autoUlt ?? true;
     this.allowAdPerkActions = input.allowAdPerkActions ?? true;
     this.totalWaves = this.stage.waves.length;
+    this.hpBase = input.hpBaseOverride ?? BALANCE.hpBase;
+    this.bossCOverride = input.bossCOverride;
+    this.rangeTestMode = Boolean(input.rangeTestMode);
 
     this.wallMaxHp = Math.round(input.wallMaxHp);
     this.wallHp = this.wallMaxHp;
@@ -313,8 +361,10 @@ export class BattleWorld {
     name: string;
     hp: number;
     maxHp: number;
+    shieldHp: number;
     ratio: number;
     enraged: boolean;
+    phase: 1 | 2 | 3;
   } | null {
     const boss = this.enemies.find((e) => e.kind === 'boss' && e.hp > 0);
     if (!boss) return null;
@@ -324,18 +374,20 @@ export class BattleWorld {
       name: boss.name,
       hp: Math.round(boss.hp),
       maxHp: Math.round(boss.maxHp),
+      shieldHp: Math.round(boss.shieldHp),
       ratio,
       enraged: ratio <= BOSS_ENRAGE_HP_RATIO,
+      phase: boss.bossPhase ?? 1,
     };
   }
 
-  /** 主循环步进（秒）：内部按 MAX_SUB_DT 定长切片，确保 x1/x2/x3 固定种子无漂移 */
+  /** 主循环步进（秒）：内部按 MAX_SUB_DT 定长切片，消除 IEEE-754 浮点残差确保 x1/x2/x3 同种子零漂移 */
   step(dt: number): void {
     if (this.status !== 'running' || dt <= 0) return;
     let remaining = dt;
     while (remaining > 1e-6 && this.status === 'running') {
-      const sub = Math.min(remaining, MAX_SUB_DT);
-      remaining -= sub;
+      const sub = remaining >= MAX_SUB_DT - 1e-9 ? MAX_SUB_DT : remaining;
+      remaining = Math.max(0, remaining - sub);
       this.stepFixed(sub);
     }
   }
@@ -374,6 +426,16 @@ export class BattleWorld {
       if (this.wallRegenTimer >= 5.0) {
         this.wallRegenTimer -= 5.0;
         this.applyWallHealAndShield(regenLv * 0.03, 0, false);
+      }
+    }
+
+    // 城墙持续灼烧（火把兵 / 火矢手词缀）
+    if (this.wallBurnRemaining > 0 && this.wallHp > 0) {
+      this.wallBurnRemaining = Math.max(0, this.wallBurnRemaining - safeDt);
+      this.wallBurnTick -= safeDt;
+      if (this.wallBurnTick <= 0) {
+        this.wallBurnTick = 1.0;
+        this.damageWall(this.wallBurnDps);
       }
     }
 
@@ -540,16 +602,69 @@ export class BattleWorld {
   private startWave(index: number): void {
     this.waveIndex = index;
     this.waveElapsed = 0;
-    this.waveQueue = [];
+
+    // 保留上一波因同屏 70 上限顺延的极少数尾怪，绝不丢失血池
+    const carryOver = this.waveQueue.map((q) => ({ ...q, time: 0.2 }));
+    this.waveQueue = carryOver;
+
+    const meta = this.stage.waveMetas?.[index];
+    this.currentWaveKind = meta?.kind ?? (index === this.totalWaves - 1 ? 'boss' : 'form');
+    this.currentWaveDuration = meta?.durationSec ?? (this.currentWaveKind === 'boss' ? BALANCE.bossWindowSec : BALANCE.waveSec);
+
+    if (this.rangeTestMode) {
+      // 靶场测试模式：放置 5 只分布在 260..600 高度的超大血量木桩，用于实测 5 人真实 P(t)
+      if (index === 0) {
+        const xs = [160, 250, 340, 430, 520];
+        xs.forEach((x, idx) => {
+          const dummy = this.createEnemyRuntime('M03', 1, 1, x, 380 + (idx % 2) * 80);
+          dummy.maxHp = 1e9;
+          dummy.hp = 1e9;
+          dummy.speed = 0;
+          dummy.atk = 0;
+          this.enemies.push(dummy);
+        });
+      }
+      return;
+    }
+
     const groups = this.stage.waves[index] ?? [];
     let hasBoss = false;
+    const isBossWave = this.currentWaveKind === 'boss';
+    const softHpMult = isBossWave ? 1.0 : this.nextWaveSoftMult;
+    const softIntMult = isBossWave ? 1.0 : this.nextWaveIntervalMult;
+    this.nextWaveSoftMult = 1.0;
+    this.nextWaveIntervalMult = 1.0;
+
+    const hScale = calcWaveHpScale(index + 1, this.hpBase);
+    let estHpPool = 0;
+
     for (const g of groups) {
-      if (g.kind === 'boss') hasBoss = true;
-      const count = Math.ceil(g.count * this.weather.spawnCountMult);
+      const monId: MonsterId = g.monsterId ?? LEGACY_KIND_TO_MONSTER_ID[g.kind];
+      const mon = MONSTER_TEMPLATES[monId];
+      if (mon.legacyKind === 'boss') hasBoss = true;
+
+      const mult = this.weather.spawnCountMult;
+      const count = Math.max(1, Math.ceil(g.count * mult));
+      // §12 天时 spawnCountMult 放大怪数时，步卒/溃兵同步按 ÷m 缩放单只血量，保持总血池守恒
+      const weatherHpComp =
+        mult !== 1.0 && (mon.archetype === 'A1' || mon.archetype === 'A2') ? g.count / count : 1.0;
+      const isMinor = mon.archetype === 'A1' || mon.archetype === 'A2' || mon.archetype === 'A3';
+      const hpMult = weatherHpComp * (isMinor ? softHpMult : 1.0);
+      const effC = g.cOverride ?? (mon.legacyKind === 'boss' && this.bossCOverride ? this.bossCOverride : mon.c);
+
+      estHpPool += count * this.stage.baseEnemyHp * effC * hScale * hpMult;
+
       for (let i = 0; i < count; i++) {
-        this.waveQueue.push({ time: g.delay + i * g.interval, kind: g.kind });
+        this.waveQueue.push({
+          time: g.delay + i * g.interval * softIntMult,
+          kind: mon.legacyKind,
+          monsterId: monId,
+          cOverride: g.cOverride,
+          hpMult,
+        });
       }
     }
+    this.currentWaveTargetHpPool = Math.max(1, estHpPool);
     this.waveQueue.sort((a, b) => a.time - b.time);
 
     // 华佗被动「悬壶济世」：每波开始自动给城墙加 5% 护盾（受 +20% 护盾量加成）
@@ -558,67 +673,162 @@ export class BattleWorld {
       this.applyWallHealAndShield(0, 0.05, true, huatuoHero);
     }
 
+    const bannerText =
+      this.currentWaveKind === 'pressure'
+        ? '⚠ 敌军精锐压境！注意集火与大招！'
+        : this.currentWaveKind === 'release'
+          ? '⚡ 溃兵狂潮来袭！全军收割连斩！'
+          : this.currentWaveKind === 'boss'
+            ? '🔥 首领灭世妖王降临！决战时刻！'
+            : undefined;
+
     this.eventQueue.push({
       type: 'wave_start',
       wave: index + 1,
       totalWaves: this.totalWaves,
       hasBoss,
+      waveKind: this.currentWaveKind,
+      bannerText,
     });
+  }
+
+  private evaluateWaveEndAndAdvance(): void {
+    // §11.2 每波结束发放当前升级所需经验的 12%
+    this.gainExpWithCatchup(this.expToNext * 0.12, false);
+
+    // §11.4 下行动态辅助：连续 2 个非压力/非 Boss 波结束时残血占比 PI > 0.5
+    if (
+      this.currentWaveKind !== 'pressure' &&
+      this.currentWaveKind !== 'boss' &&
+      this.downAssistTriggered < 3
+    ) {
+      const remainHp = this.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0);
+      const pi = remainHp / Math.max(1, this.currentWaveTargetHpPool);
+      if (pi > 0.5) {
+        this.consecutiveHighPi += 1;
+        if (this.consecutiveHighPi >= 2) {
+          this.downAssistTriggered += 1;
+          const tier = this.downAssistTriggered >= 2 ? 0.2 : 0.1;
+          this.nextWaveSoftMult = 1 - tier;
+          this.nextWaveIntervalMult = 1 + tier;
+          this.consecutiveHighPi = 0;
+        }
+      } else {
+        this.consecutiveHighPi = 0;
+      }
+    }
+
+    this.startWave(this.waveIndex + 1);
   }
 
   private updateWaveSpawner(dt: number): void {
     this.waveElapsed += dt;
-    while (this.waveQueue.length > 0 && this.waveQueue[0].time <= this.waveElapsed) {
-      const next = this.waveQueue.shift()!;
-      this.spawnEnemy(next.kind);
+    if (this.rangeTestMode) return;
+
+    // §9.2 同屏存活上限 70 只：超限暂停补怪并顺延队列时间
+    if (this.enemies.length >= BALANCE.aliveCap) {
+      for (const q of this.waveQueue) {
+        q.time += dt;
+      }
+    } else {
+      while (
+        this.waveQueue.length > 0 &&
+        this.waveQueue[0].time <= this.waveElapsed &&
+        this.enemies.length < BALANCE.aliveCap
+      ) {
+        const next = this.waveQueue.shift()!;
+        this.spawnEnemy(next.monsterId, next.cOverride, next.hpMult);
+      }
     }
 
-    if (this.waveQueue.length === 0 && this.waveIndex < this.totalWaves - 1) {
-      if (this.enemies.length === 0) {
-        this.waveCooldown += dt;
-        if (this.waveCooldown >= 0.9) {
-          this.waveCooldown = 0;
-          this.startWave(this.waveIndex + 1);
-        }
-      } else if (this.waveElapsed >= 16) {
-        this.waveCooldown = 0;
-        this.startWave(this.waveIndex + 1);
+    if (this.enemies.length > this.peakAliveEnemies) {
+      this.peakAliveEnemies = this.enemies.length;
+    }
+
+    // §3.2 固定时间轴推进（不等清场），未清完的怪留场形成积压
+    if (this.waveIndex < this.totalWaves - 1) {
+      if (this.waveElapsed >= this.currentWaveDuration) {
+        this.evaluateWaveEndAndAdvance();
       }
+    } else if (this.waveElapsed > this.currentWaveDuration) {
+      // §10.3 Boss 超时狂暴：45s 窗口后每 10s 全场移速和攻城伤害 +10%
+      const overtime = this.waveElapsed - this.currentWaveDuration;
+      this.bossOvertimeTicks = Math.floor(overtime / 10) + 1;
     }
   }
 
-  private spawnEnemy(kind: EnemyKind): void {
-    const tpl = ENEMY_TEMPLATES[kind];
-    const waveScale = 1 + this.waveIndex * 0.14;
-    const maxHp = Math.round(this.stage.baseEnemyHp * tpl.hpMult * waveScale);
-    const atk = Math.round(this.stage.baseEnemyAtk * tpl.atkMult * (1 + this.waveIndex * 0.08));
-    const margin = Math.max(54, tpl.radius + 20);
-    const x = kind === 'boss'
-      ? BATTLE_WIDTH / 2 + this.rng.range(-60, 60)
-      : this.rng.range(margin, BATTLE_WIDTH - margin);
+  private createEnemyRuntime(
+    monsterId: MonsterId,
+    cOverride?: number,
+    hpMult = 1.0,
+    fixedX?: number,
+    fixedY?: number,
+  ): EnemyRuntime {
+    const mon = MONSTER_TEMPLATES[monsterId];
+    const waveNo = this.waveIndex + 1;
+    const hScale = calcWaveHpScale(waveNo, this.hpBase);
+    const effC =
+      cOverride ?? (mon.legacyKind === 'boss' && this.bossCOverride ? this.bossCOverride : mon.c);
+    const maxHp = Math.max(1, Math.round(this.stage.baseEnemyHp * effC * hScale * hpMult));
+    const atk = Math.max(1, Math.round(this.stage.baseEnemyAtk * mon.atkMult * (1 + this.waveIndex * 0.08)));
 
-    this.enemies.push({
+    // §4.2 速度由 TTW 反推；W1~W3 缓启动 TTW × 1.18（移速 ×0.85）
+    const openingTtwFactor = waveNo <= 3 ? 1.18 : 1.0;
+    const speed = calcMonsterSpeedFromTtw(mon.ttw * openingTtwFactor, mon.attackRange, BALANCE.ttwScale);
+
+    const margin = Math.max(54, mon.radius + 20);
+    const x =
+      fixedX ??
+      (mon.legacyKind === 'boss'
+        ? BATTLE_WIDTH / 2 + this.rng.range(-50, 50)
+        : this.rng.range(margin, BATTLE_WIDTH - margin));
+    const spawnY = fixedY ?? BATTLE_HEIGHT + this.rng.range(-10, 28);
+
+    return {
       uid: this.nextUid++,
-      kind,
-      name: tpl.name,
+      kind: mon.legacyKind,
+      monsterId: mon.id,
+      archetype: mon.archetype,
+      affix: mon.affix,
+      isFodder: mon.archetype === 'A1',
+      name: mon.name,
       x,
-      y: BATTLE_HEIGHT + this.rng.range(-10, 28),
+      y: spawnY,
+      spawnY,
       hp: maxHp,
       maxHp,
+      shieldHp: 0,
+      maxShieldHp: 0,
       atk,
-      def: tpl.def,
-      speed: tpl.speed,
-      attackRange: tpl.attackRange,
-      attackInterval: tpl.attackInterval,
+      def: mon.def,
+      speed,
+      attackRange: mon.attackRange,
+      attackInterval: mon.attackInterval,
       attackTimer: 0.4,
-      exp: tpl.exp,
-      radius: tpl.radius,
-      colorHex: tpl.colorHex,
+      exp: mon.exp,
+      radius: mon.radius,
+      colorHex: mon.colorHex,
       statuses: {},
       freezeImmuneUntil: -10,
       stunImmuneUntil: -10,
       meltCooldownUntil: -10,
-    });
+      bossPhase: mon.legacyKind === 'boss' ? 1 : undefined,
+    };
+  }
+
+  private spawnEnemy(
+    kindOrId: EnemyKind | MonsterId,
+    cOverride?: number,
+    hpMult = 1.0,
+  ): void {
+    const monId: MonsterId = (kindOrId in MONSTER_TEMPLATES
+      ? kindOrId
+      : LEGACY_KIND_TO_MONSTER_ID[kindOrId as EnemyKind]) as MonsterId;
+    const enemy = this.createEnemyRuntime(monId, cOverride, hpMult);
+    if (enemy.kind === 'boss' && this.bossSpawnedAt < 0) {
+      this.bossSpawnedAt = this.elapsed;
+    }
+    this.enemies.push(enemy);
   }
 
   // ============================================================
@@ -1170,6 +1380,24 @@ export class BattleWorld {
   ): void {
     if (enemy.hp <= 0) return;
 
+    const isAoeOrPierce =
+      spec.kind === 'aoe_blast' ||
+      spec.kind === 'rain' ||
+      spec.kind === 'knockback_wave' ||
+      spec.kind === 'beam' ||
+      spec.kind === 'dot_zone' ||
+      (spec.pierce ?? 0) > 1;
+
+    // 影狼词缀：30% 概率闪避单体弹道
+    if (enemy.affix === 'dodge_single' && spec.kind === 'projectile' && !isAoeOrPierce && !isUlt) {
+      if (this.rng.next() < 0.3) return;
+    }
+
+    // Boss 二阶段短暂 0.5s AOE 免疫
+    if (enemy.aoeImmuneUntil && this.elapsed < enemy.aoeImmuneUntil && isAoeOrPierce) {
+      return;
+    }
+
     // 残血直接秒杀普通怪（项羽破釜沉舟 / 白起血戮穿心）
     if (
       spec.instaKillGruntBelow &&
@@ -1252,12 +1480,77 @@ export class BattleWorld {
       finalZone *= this.weather.lightningDmgMult;
     }
 
-    // 护甲基础减伤（保持一定防线肉度）
+    // 护甲基础减伤 + v2 防御/词缀/入口冲锋护体/妖鼓手光环修正
     const defFactor = 100 / (100 + enemy.def);
-    const dmgInt = Math.max(1, Math.round(hero.baseAtk * skillMult * atkZone * vulnZone * critZone * finalZone * defFactor));
+    let specialDmgFactor = 1.0;
 
-    enemy.hp -= Math.min(enemy.hp, dmgInt);
+    // §12 入口冲锋护体：非溃兵怪前 25% 路径减伤 -30%→0
+    if (!enemy.isFodder && !this.rangeTestMode) {
+      const dist = calcEffectiveMarchDist(enemy.attackRange);
+      const prog = Math.max(0, (enemy.spawnY - enemy.y) / dist);
+      if (prog < 0.25) {
+        const reduce = 0.3 * (1 - prog / 0.25);
+        specialDmgFactor *= 1 - reduce;
+      }
+    }
+
+    // A5 盾兵 / 重盾兵减伤（常规 -40%，AOE/穿透再 -20%；重盾半血破盾 5s 内 +20%）
+    if (enemy.affix === 'shield_guard' || enemy.affix === 'heavy_shield') {
+      if (enemy.shieldBrokenUntil && this.elapsed < enemy.shieldBrokenUntil) {
+        specialDmgFactor *= 1.2;
+      } else {
+        specialDmgFactor *= 0.6;
+        if (isAoeOrPierce) specialDmgFactor *= 0.8;
+      }
+    }
+
+    // A7 妖鼓手减伤光环（-15%）
+    if (enemy.auraDmgReduce && enemy.auraDmgReduce > 0) {
+      specialDmgFactor *= Math.max(0.5, 1 - enemy.auraDmgReduce);
+    }
+
+    const dmgInt = Math.max(
+      1,
+      Math.round(hero.baseAtk * skillMult * atkZone * vulnZone * critZone * finalZone * defFactor * specialDmgFactor),
+    );
+
+    // 护盾优先承伤（如 Boss 二阶段 5% 护盾）
+    let hpDmg = dmgInt;
+    if (enemy.shieldHp > 0) {
+      const absorbed = Math.min(enemy.shieldHp, hpDmg);
+      enemy.shieldHp -= absorbed;
+      hpDmg -= absorbed;
+    }
+    if (hpDmg > 0) {
+      enemy.hp -= Math.min(enemy.hp, hpDmg);
+    }
     hero.totalDamage += dmgInt;
+
+    // 重盾兵破盾触发（首次血量 <= 50%，5s 内受伤 +20%）
+    if (enemy.affix === 'heavy_shield' && !enemy.shieldBroken && enemy.hp > 0 && enemy.hp / enemy.maxHp <= 0.5) {
+      enemy.shieldBroken = true;
+      enemy.shieldBrokenUntil = this.elapsed + 5.0;
+    }
+
+    // Boss 三阶段机制触发（≤70% 护盾+召唤溃兵潮+0.5s AOE 免疫；≤35% 狂暴）
+    if (enemy.kind === 'boss' && enemy.hp > 0) {
+      const curRatio = enemy.hp / Math.max(1, enemy.maxHp);
+      if ((enemy.bossPhase ?? 1) < 2 && curRatio <= 0.7) {
+        enemy.bossPhase = 2;
+        const sh = Math.round(enemy.maxHp * 0.05);
+        enemy.shieldHp = sh;
+        enemy.maxShieldHp = sh;
+        enemy.aoeImmuneUntil = this.elapsed + 0.5;
+        // 召唤 8 只溃兵潮（受同屏上限保护）
+        const fdId = resolveChapterSlotMonsters(this.stage.chapter, 'FD')[0];
+        for (let k = 0; k < 8 && this.enemies.length < BALANCE.aliveCap; k++) {
+          this.spawnEnemy(fdId, 0.25, 1.0);
+        }
+      }
+      if ((enemy.bossPhase ?? 1) < 3 && curRatio <= BOSS_ENRAGE_HP_RATIO) {
+        enemy.bossPhase = 3;
+      }
+    }
 
     this.eventQueue.push({
       type: 'damage',
@@ -1297,7 +1590,7 @@ export class BattleWorld {
       if (hero.config.id === 'daji' && enemy.statuses.vuln && this.rng.next() < 0.15) {
         this.applyStatus(hero, enemy, 'stun', 0.5, 1, 1);
       }
-      if (spec.knockback && spec.knockback > 0) {
+      if (spec.knockback && spec.knockback > 0 && enemy.affix !== 'knockback_immune') {
         const kbMult = hero.config.id === 'niumowang' ? 1.25 : 1.0;
         const resist = enemy.kind === 'boss' || enemy.kind === 'elite' ? 0.5 : 1.0;
         enemy.y = Math.min(BATTLE_HEIGHT - 20, enemy.y + spec.knockback * kbMult * resist);
@@ -1501,6 +1794,41 @@ export class BattleWorld {
     const alive: EnemyRuntime[] = [];
     const dotBonus = 1 + this.bonds.demonDotDmgPct + (this.getTraitLevel('r_baigu') >= 3 ? 0.25 : 0);
 
+    // 定期刷新敌军光环（妖卒队长鼓舞 / 妖医每秒回 3% 血 / 妖鼓手减伤 15%）
+    this.auraRefreshTimer -= dt;
+    if (this.auraRefreshTimer <= 0) {
+      this.auraRefreshTimer = 0.25;
+      for (const e of this.enemies) {
+        e.auraAtkBonus = 0;
+        e.auraDmgReduce = 0;
+      }
+      for (const src of this.enemies) {
+        if (src.hp <= 0) continue;
+        if (src.affix === 'inspire_aura') {
+          for (const ally of this.enemies) {
+            if (ally.hp > 0 && Math.hypot(ally.x - src.x, ally.y - src.y) <= 120) {
+              ally.auraAtkBonus = Math.max(ally.auraAtkBonus ?? 0, 0.1);
+            }
+          }
+        } else if (src.affix === 'heal_aura') {
+          for (const ally of this.enemies) {
+            if (ally.hp > 0 && ally.hp < ally.maxHp && Math.hypot(ally.x - src.x, ally.y - src.y) <= 150) {
+              // 每 0.25s 回复 0.75%（等价 3%/s）
+              ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.0075);
+            }
+          }
+        } else if (src.affix === 'drum_aura') {
+          for (const ally of this.enemies) {
+            if (ally.hp > 0 && Math.hypot(ally.x - src.x, ally.y - src.y) <= 150) {
+              ally.auraDmgReduce = Math.max(ally.auraDmgReduce ?? 0, 0.15);
+            }
+          }
+        }
+      }
+    }
+
+    const overtimeMult = 1 + this.bossOvertimeTicks * 0.1;
+
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
 
@@ -1513,7 +1841,8 @@ export class BattleWorld {
         if (key === 'stun' || key === 'freeze') {
           immobilized = true;
         } else if (key === 'slow') {
-          speedFactor = Math.min(speedFactor, Math.max(0.25, 1 - st.value));
+          const effSlow = e.affix === 'slow_resist_50' ? st.value * 0.5 : st.value;
+          speedFactor = Math.min(speedFactor, Math.max(0.25, 1 - effSlow));
         } else if (key === 'burn' || key === 'poison') {
           st.tickTimer = (st.tickTimer ?? 1.0) - dt;
           if (st.tickTimer <= 0) {
@@ -1551,16 +1880,58 @@ export class BattleWorld {
 
       if (!immobilized) {
         const bossEnraged = e.kind === 'boss' && e.hp / Math.max(1, e.maxHp) <= BOSS_ENRAGE_HP_RATIO;
-        const enrageSpeedMult = bossEnraged ? 1.2 : 1.0;
-        const enrageAtkMult = bossEnraged ? 1.25 : 1.0;
+        const enrageSpeedMult = bossEnraged ? 1.4 : 1.0;
+        const enrageAtkMult = bossEnraged ? 1.35 : 1.0;
+
+        // 黑鬃骑词缀：进入 y < 700 后 1.5s 内冲刺提速 ×1.8
+        let dashMult = 1.0;
+        if (e.affix === 'charge_dash') {
+          if (!e.dashed && e.y < 700) {
+            e.dashed = true;
+            e.dashTimer = 1.5;
+          }
+          if (e.dashTimer && e.dashTimer > 0) {
+            e.dashTimer = Math.max(0, e.dashTimer - dt);
+            dashMult = 1.8;
+          }
+        }
+
+        // §4.4 速度多重加速叠加上限 ×1.6（不含减速）
+        const boostMult = Math.min(
+          BALANCE.speedMultCap,
+          this.weather.enemySpeedMult * enrageSpeedMult * dashMult * overtimeMult,
+        );
         const stopY = WALL_Y + e.attackRange;
         if (e.y > stopY) {
-          e.y = Math.max(stopY, e.y - e.speed * speedFactor * this.weather.enemySpeedMult * enrageSpeedMult * dt);
+          e.y = Math.max(stopY, e.y - e.speed * speedFactor * boostMult * dt);
         } else {
-          e.attackTimer -= dt * enrageAtkMult;
-          if (e.attackTimer <= 0) {
-            e.attackTimer = e.attackInterval;
-            this.damageWall(e.atk, e);
+          // §11.2 首次到达城墙给 50% 漏怪经验并记录漏怪
+          if (!e.leakedExpGiven) {
+            e.leakedExpGiven = true;
+            this.leakedCount += 1;
+            this.gainExpWithCatchup(e.exp * 0.5, true);
+          }
+
+          if (e.kind === 'boss') {
+            // §10.3 Boss 抵达城门后每秒扣除城墙 3% 最大血量（叠超时狂暴）
+            e.attackTimer -= dt;
+            if (e.attackTimer <= 0) {
+              e.attackTimer = 1.0;
+              const bossWallDmg = Math.round(this.wallMaxHp * 0.03 * overtimeMult);
+              this.damageWall(bossWallDmg, e, true);
+            }
+          } else {
+            e.attackTimer -= dt * enrageAtkMult;
+            if (e.attackTimer <= 0) {
+              e.attackTimer = e.attackInterval;
+              const atkWithAura = e.atk * (1 + (e.auraAtkBonus ?? 0)) * overtimeMult;
+              this.damageWall(atkWithAura, e, false);
+              if (e.affix === 'wall_burn') {
+                this.wallBurnRemaining = 3.0;
+                this.wallBurnDps = Math.max(this.wallBurnDps, Math.round(atkWithAura * 0.25));
+                if (this.wallBurnTick <= 0) this.wallBurnTick = 1.0;
+              }
+            }
           }
         }
       }
@@ -1570,9 +1941,9 @@ export class BattleWorld {
     this.enemies = alive;
   }
 
-  private damageWall(rawAtk: number, attacker?: EnemyRuntime): void {
+  private damageWall(rawAtk: number, attacker?: EnemyRuntime, bypassReduce = false): void {
     const bastionReduce = this.getTraitLevel('wall_iron_bastion') * 0.1;
-    const totalReduce = Math.min(0.75, this.wallDamageReduce + bastionReduce);
+    const totalReduce = bypassReduce ? 0 : Math.min(0.75, this.wallDamageReduce + bastionReduce);
     const reduced = Math.max(1, Math.round(rawAtk * (1 - totalReduce)));
     let absorbed = 0;
     let remaining = reduced;
@@ -1632,15 +2003,43 @@ export class BattleWorld {
       }
     }
 
-    const gainedExp = Math.max(1, Math.round(enemy.exp * this.weather.expGainMult));
-    this.exp += gainedExp;
+    // 记录击杀深度（按当前波型统计）与 Boss 击杀时间
+    const effDist = calcEffectiveMarchDist(enemy.attackRange);
+    const depth = Math.max(0, Math.min(1, (enemy.spawnY - enemy.y) / effDist));
+    const bucket = this.killDepthByKind[this.currentWaveKind];
+    if (bucket) {
+      bucket.sum += depth;
+      bucket.count += 1;
+    }
+    if (enemy.kind === 'boss' && this.bossKilledAt < 0) {
+      this.bossKilledAt = this.elapsed;
+    }
+
+    const baseExp = enemy.leakedExpGiven ? enemy.exp * 0.5 : enemy.exp;
+    const gainedExp = this.gainExpWithCatchup(baseExp * this.weather.expGainMult, true);
     this.eventQueue.push({
       type: 'enemy_kill', x: enemy.x, y: enemy.y, exp: gainedExp, kind: enemy.kind,
     });
+  }
 
-    if (this.status === 'running' && this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {
+  /** §11.1 追赶经验（仅在落后预期等级时增益，绝不削减） */
+  private getExpectedBattleLevel(): number {
+    const targetFullSec = this.totalWaves <= 10 ? 155 : 330;
+    const targetLvMax = this.totalWaves <= 10 ? 10 : MAX_BATTLE_LEVEL;
+    const ratio = Math.max(0, Math.min(1, this.elapsed / targetFullSec));
+    return 1 + Math.floor(ratio * (targetLvMax - 1));
+  }
+
+  private gainExpWithCatchup(rawExp: number, allowLevelUp = true): number {
+    if (rawExp <= 0) return 0;
+    const delta = this.getExpectedBattleLevel() - this.battleLevel;
+    const catchupMul = delta >= 3 ? 2.0 : delta >= 2 ? 1.5 : delta >= 1 ? 1.2 : 1.0;
+    const gained = rawExp * catchupMul;
+    this.exp += gained;
+    if (allowLevelUp && this.status === 'running' && this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {
       this.triggerLevelUp();
     }
+    return Number(gained.toFixed(2));
   }
 
   // ============================================================

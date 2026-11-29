@@ -25,7 +25,7 @@ class MemoryRepo {
 }
 
 test('M1-08: 首通元宝口径（普通关 150 / Boss 关 200）与天时/敌人标签配置', () => {
-  assert.equal(STAGE_CONFIGS.length, 20);
+  assert.equal(STAGE_CONFIGS.length, 50);
   for (const cfg of STAGE_CONFIGS) {
     if (cfg.id % 5 === 0) {
       assert.equal(cfg.rewardGem, 200, `Boss 关 ${cfg.id} 首通元宝应为 200`);

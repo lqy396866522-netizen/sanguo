@@ -127,6 +127,50 @@ export interface TraitOffer {
 
 export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'ranged' | 'elite' | 'boss';
 
+export type MonsterArchetype = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8';
+export type MonsterId =
+  | 'M01' | 'M02' | 'M03' | 'M04' | 'M05'
+  | 'M06' | 'M07' | 'M08' | 'M09' | 'M10'
+  | 'M11' | 'M12' | 'M13' | 'M14' | 'M15'
+  | 'M16' | 'M17' | 'M18' | 'M19' | 'M20';
+
+export type MonsterAffix =
+  | 'none'
+  | 'wall_burn'        // 命中城墙附加灼烧
+  | 'inspire_aura'     // 120px 内友军攻击 +10%
+  | 'charge_dash'      // y<700 后 1.5s 速度 ×1.8
+  | 'dodge_single'     // 30% 概率闪避单体弹道
+  | 'slow_resist_50'   // 减速抗性 50%
+  | 'knockback_immune' // 免疫击退
+  | 'shield_guard'     // 受伤 -40%，AOE/穿透再 -20%
+  | 'heavy_shield'     // 盾兵减伤，半血破盾后 5s 易伤 +20%
+  | 'heal_aura'        // 150px 内友军每秒回复 3% 最大血量
+  | 'drum_aura';       // 150px 内友军受伤 -15%
+
+export type MonsterSlotKey = 'FD' | 'G' | 'Rn' | 'Cav' | 'T' | 'Sh' | 'Rg' | 'Md' | 'E' | 'Boss';
+export type WaveKind = 'opening' | 'build' | 'pressure' | 'form' | 'release' | 'boss';
+
+export interface MonsterTemplate {
+  id: MonsterId;
+  archetype: MonsterArchetype;
+  legacyKind: EnemyKind;
+  name: string;
+  tier: 1 | 2 | 3;
+  unlockChapter: number;
+  /** 威胁成本 c（相对妖兵血量倍数；溃兵由预算公式反推） */
+  c: number;
+  /** 目标接敌耗时（秒），速度由 D / ttw 反推 */
+  ttw: number;
+  atkMult: number;
+  def: number;
+  attackRange: number;
+  attackInterval: number;
+  exp: number;
+  radius: number;
+  colorHex: string;
+  affix: MonsterAffix;
+}
+
 export interface EnemyTemplate {
   kind: EnemyKind;
   name: string;
@@ -143,9 +187,22 @@ export interface EnemyTemplate {
 
 export interface WaveSpawnGroup {
   kind: EnemyKind;
+  monsterId?: MonsterId;
   count: number;
   interval: number;
   delay: number;
+  /** 可选血量覆盖系数（用于释放波溃兵 f 反推与近卫精英 c=10） */
+  cOverride?: number;
+}
+
+export interface WaveMeta {
+  waveNo: number;
+  kind: WaveKind;
+  durationSec: number;
+  spawnWindowSec: number;
+  targetR: number;
+  targetB: number;
+  fodderF: number;
 }
 
 export type WeatherId =
@@ -165,6 +222,7 @@ export interface StageConfig {
   baseEnemyHp: number;
   baseEnemyAtk: number;
   waves: WaveSpawnGroup[][];
+  waveMetas?: WaveMeta[];
   rewardGold: number;
   rewardExpPill: number;
   rewardStone: number;
@@ -418,11 +476,18 @@ export interface StatusInstance {
 export interface EnemyRuntime {
   uid: number;
   kind: EnemyKind;
+  monsterId: MonsterId;
+  archetype: MonsterArchetype;
+  affix: MonsterAffix;
+  isFodder: boolean;
   name: string;
   x: number;
   y: number;
+  spawnY: number;
   hp: number;
   maxHp: number;
+  shieldHp: number;
+  maxShieldHp: number;
   atk: number;
   def: number;
   speed: number;
@@ -436,6 +501,15 @@ export interface EnemyRuntime {
   freezeImmuneUntil: number;     // 同一目标 5s 内只能冻一次
   stunImmuneUntil: number;       // 同一目标 4s 内只能晕一次
   meltCooldownUntil: number;     // 冰火碎裂同一目标 3s 内一次
+  dashed?: boolean;
+  dashTimer?: number;
+  shieldBroken?: boolean;
+  shieldBrokenUntil?: number;
+  aoeImmuneUntil?: number;
+  bossPhase?: 1 | 2 | 3;
+  auraAtkBonus?: number;
+  auraDmgReduce?: number;
+  leakedExpGiven?: boolean;
 }
 
 export interface ProjectileRuntime {
@@ -498,7 +572,7 @@ export type BattleEvent =
   | { type: 'wall_hit'; damage: number; wallHp: number; wallMaxHp: number; absorbed: number }
   | { type: 'wall_heal'; amount: number; shield: number }
   | { type: 'level_up'; level: number; offers: TraitOffer[] }
-  | { type: 'wave_start'; wave: number; totalWaves: number; hasBoss: boolean }
+  | { type: 'wave_start'; wave: number; totalWaves: number; hasBoss: boolean; waveKind?: WaveKind; bannerText?: string }
   | { type: 'battle_end'; victory: boolean };
 
 export interface DpsEntry {

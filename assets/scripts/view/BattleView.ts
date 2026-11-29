@@ -14,6 +14,7 @@ import {
   WALL_Y,
 } from '../core/battle/BattleWorld.ts';
 import { FACTION_META, HERO_MAP, ROLE_LABELS } from '../core/configs/HeroConfigs.ts';
+import { getChapterThemeIndex } from '../core/configs/StageConfigs.ts';
 import { calcHeroAtk } from '../core/meta/GrowthSystem.ts';
 import type { BattleEvent, CastVisualType, EnemyKind, StatusKind, TraitOffer } from '../core/types.ts';
 import type { PlayerStore } from '../data/PlayerStore.ts';
@@ -152,6 +153,7 @@ export class BattleView extends Component {
   private expOrbLayer!: ExpOrbLayer;
 
   private enemyMoveFrames = new Map<EnemyKind, SpriteFrame[]>();
+  private monsterMoveFrames = new Map<string, SpriteFrame[]>();
   private enemyAtkFrames = new Map<EnemyKind, SpriteFrame[]>();
   private statusFrames = new Map<StatusKind, SpriteFrame>();
   private enemyCtrls = new Map<number, EnemyNodeCtrl>();
@@ -236,6 +238,16 @@ export class BattleView extends Component {
         if (tex) this.enemyAtkFrames.set(k, sliceTextureFrames(`art_battle:${aPath}`, tex, parseSheetSpec(aPath)));
       });
     }
+    const newMonsterIds = [
+      'M01', 'M02', 'M04', 'M05', 'M07', 'M08', 'M10',
+      'M11', 'M12', 'M13', 'M15', 'M16', 'M17', 'M18',
+    ];
+    for (const mid of newMonsterIds) {
+      const mPath = `enemies/enemy_${mid}_2x2_4f`;
+      void ArtAssetManager.inst.loadTexture('art_battle', mPath).then((tex) => {
+        if (tex) this.monsterMoveFrames.set(mid, sliceTextureFrames(`art_battle:${mPath}`, tex, parseSheetSpec(mPath)));
+      });
+    }
     const statuses: StatusKind[] = ['burn', 'poison', 'vuln', 'armor_break', 'slow', 'freeze', 'stun'];
     for (const s of statuses) {
       void ArtAssetManager.inst.loadSpriteFrame('art_battle', `status/status_${s}`).then((sf) => {
@@ -254,7 +266,11 @@ export class BattleView extends Component {
     // 1. 全屏章节俯视角背景
     const bg = createNode('BattleBg', 750, 1334, this.node, 0, 0);
     drawBox(bg, 750, 1334, '#0B1020', 0);
-    void ArtAssetManager.inst.applyToNode(bg, 'art_battle', `env/bg_battle_ch${this.world.stage.chapter}`);
+    void ArtAssetManager.inst.applyToNode(
+      bg,
+      'art_battle',
+      `env/bg_battle_ch${getChapterThemeIndex(this.world.stage.chapter)}`,
+    );
 
     // 2. 战斗容器 + ScreenShake + 点击敌怪集火号令
     this.fieldNode = createNode('BattleField', BATTLE_WIDTH, BATTLE_HEIGHT, this.node, 0, -40);
@@ -626,8 +642,16 @@ export class BattleView extends Component {
         case 'wave_start': {
           if (ev.hasBoss) {
             AudioManager.inst.playBgm('bgm_boss');
+          }
+          if (ev.bannerText) {
             const wp = this.fieldNode.worldPosition.clone().add3f(0, 120, 0);
-            FloatText.show(this.floatLayer, wp, '⚠ 妖王降临 ⚠', FloatStyle.warn);
+            const style =
+              ev.waveKind === 'release'
+                ? FloatStyle.crit
+                : ev.waveKind === 'boss' || ev.waveKind === 'pressure'
+                  ? FloatStyle.warn
+                  : FloatStyle.normal;
+            FloatText.show(this.floatLayer, wp, ev.bannerText, style);
           }
           break;
         }
@@ -801,11 +825,20 @@ export class BattleView extends Component {
       g.ellipse(p.x, p.y - e.radius * 0.65, e.radius * 0.9, e.radius * 0.35);
       g.fill();
 
-      const moveFrames = this.enemyMoveFrames.get(e.kind);
+      const moveFrames = this.monsterMoveFrames.get(e.monsterId) ?? this.enemyMoveFrames.get(e.kind);
       if (moveFrames && moveFrames.length > 0) {
         let ctrl = this.enemyCtrls.get(e.uid);
         if (!ctrl) {
-          const sz = e.kind === 'boss' ? 168 : e.kind === 'elite' ? 124 : e.kind === 'tank' ? 104 : 76;
+          const sz =
+            e.kind === 'boss'
+              ? 168
+              : e.kind === 'elite'
+                ? 124
+                : e.isFodder
+                  ? 62
+                  : e.kind === 'tank'
+                    ? 104
+                    : 78;
           const enNode = createNode(`Enemy_${e.uid}`, sz, sz, this.enemyNodeLayer, p.x, p.y + sz * 0.14);
           const player = enNode.addComponent(SpriteSheetPlayer);
           player.playFrames(moveFrames, { fps: 10, loop: true });
@@ -996,7 +1029,18 @@ export class BattleView extends Component {
 
   private refreshHud(): void {
     const w = this.world;
-    this.lblWave.string = `第 ${w.waveIndex + 1}/${w.totalWaves} 波   剩余敌军 ${w.enemies.length}`;
+    const waveTagMap: Record<string, string> = {
+      opening: '开局',
+      build: '铺垫',
+      pressure: '压力峰',
+      form: '成型',
+      release: '割草潮',
+      boss: '首领决战',
+    };
+    const tag = waveTagMap[w.currentWaveKind] ?? '';
+    const leftSec = Math.max(0, Math.ceil(w.currentWaveDuration - w.waveElapsed));
+    const timePart = w.waveIndex < w.totalWaves - 1 ? `下波 ${leftSec}s` : leftSec > 0 ? `狂暴 ${leftSec}s` : '狂暴中!';
+    this.lblWave.string = `第 ${w.waveIndex + 1}/${w.totalWaves} 波 [${tag}]  ${timePart}  敌军 ${w.enemies.length}`;
     this.lblLevel.string = `Lv.${w.battleLevel} (${w.exp}/${w.expToNext})`;
 
     const expRatio = Math.min(1, w.exp / Math.max(1, w.expToNext));
@@ -1076,9 +1120,9 @@ export class BattleView extends Component {
       this.bossBarNode.active = Boolean(boss);
       if (boss) {
         const pct = Math.ceil(boss.ratio * 100);
-        this.lblBossName.string = boss.enraged
-          ? `🔥 狂暴！${boss.name}  ${formatNum(boss.hp)}/${formatNum(boss.maxHp)} (${pct}%)`
-          : `${boss.name}  ${formatNum(boss.hp)}/${formatNum(boss.maxHp)} (${pct}%)`;
+        const shieldTxt = boss.shieldHp > 0 ? ` (+盾 ${formatNum(boss.shieldHp)})` : '';
+        const phaseTxt = boss.enraged ? '🔥 狂暴！' : boss.phase >= 2 ? '🛡 二阶段 ' : '';
+        this.lblBossName.string = `${phaseTxt}${boss.name}  ${formatNum(boss.hp)}/${formatNum(boss.maxHp)}${shieldTxt} (${pct}%)`;
         this.bossBarGfx.clear();
         this.bossBarGfx.fillColor = hexColor('#111827', 235);
         this.bossBarGfx.roundRect(-262, -9, 524, 18, 6);

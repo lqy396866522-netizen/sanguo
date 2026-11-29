@@ -22,12 +22,12 @@ class MemoryRepo {
   clear() { this.data = null; }
 }
 
-test('V2 静态配置完整性：16英雄/8定位/16被动、48专属+5通用词条、20主线关卡', () => {
+test('V2 静态配置完整性：16英雄/8定位/16被动、48专属+5通用词条、50主线关卡', () => {
   assert.equal(HERO_CONFIGS.length, 16);
   assert.equal(HERO_TRAIT_CONFIGS.length, 48);
   assert.equal(GENERIC_TRAIT_CONFIGS.length, 5);
   assert.equal(TRAIT_CONFIGS.length, 53);
-  assert.equal(STAGE_CONFIGS.length, 20);
+  assert.equal(STAGE_CONFIGS.length, 50);
 
   const roles = new Set(HERO_CONFIGS.map((h) => h.role));
   assert.equal(roles.size, 8);

@@ -1,7 +1,7 @@
 import { Label, Node, Vec3 } from 'cc';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import type { RouteTarget } from '../core/configs/ResourceSourceConfigs.ts';
-import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
+import { getChapterThemeIndex, getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { calcIdleRewards } from '../core/meta/GrowthSystem.ts';
 import { ENABLE_GM_DEBUG_PANEL } from '../core/meta/DebugHelper.ts';
 import {
@@ -344,7 +344,7 @@ export class HallView {
     const paperMat = createNode('PaperMat', 410, 244, centerFrame, 0, 10);
     drawBox(paperMat, 410, 244, '#F5EDE0', 18, '#D6C2A3', 3, 245);
     const thumbImg = createNode('ChapterThumb', 390, 224, centerFrame, 0, 10);
-    void ArtAssetManager.inst.applyToNode(thumbImg, 'resources', `art/hall/hall_chapter_${stage.chapter}`);
+    void ArtAssetManager.inst.applyToNode(thumbImg, 'resources', `art/hall/hall_chapter_${getChapterThemeIndex(stage.chapter)}`);
     thumbImg.addComponent(ButtonFX);
     bindThrottleClick(thumbImg, () => {
       AudioManager.inst.playSfx('sfx_click', 0.7);
