@@ -1,4 +1,4 @@
-import { Component, Graphics, Label, Node, Sprite, SpriteFrame, UITransform, Vec3, _decorator } from 'cc';
+import { Component, EventTouch, Graphics, Label, Node, Sprite, SpriteFrame, UITransform, Vec3, _decorator } from 'cc';
 import { showRewardedVideo } from '../core/AdService.ts';
 import {
   calcBattleStars,
@@ -154,6 +154,7 @@ export class BattleView extends Component {
   private lblWallHp!: Label;
   private lblSpeed!: Label;
   private lblAuto!: Label;
+  private lblFocusStatus!: Label;
   private lblDpsBody!: Label;
   private lblTraits!: Label;
   private expBarGfx!: Graphics;
@@ -232,9 +233,10 @@ export class BattleView extends Component {
     drawBox(bg, 750, 1334, '#0B1020', 0);
     void ArtAssetManager.inst.applyToNode(bg, 'art_battle', `env/bg_battle_ch${this.world.stage.chapter}`);
 
-    // 2. 战斗容器 + ScreenShake
+    // 2. 战斗容器 + ScreenShake + 点击敌怪集火号令
     this.fieldNode = createNode('BattleField', BATTLE_WIDTH, BATTLE_HEIGHT, this.node, 0, -40);
     this.fieldNode.addComponent(ScreenShake);
+    this.fieldNode.on(Node.EventType.TOUCH_END, (e: EventTouch) => this.handleFieldTapFocus(e));
 
     const wallYLocal = this.toFieldLocal(0, WALL_Y).y;
     this.wallSpriteNode = createNode('WallSprite', 750, 210, this.fieldNode, 0, wallYLocal - 12);
@@ -333,14 +335,25 @@ export class BattleView extends Component {
     this.wallBarGfx = wallBarNode.addComponent(Graphics);
     this.lblWallHp = createLabel('', 18, '#FFFFFF', wallBarNode, 0, 0);
 
-    // 5. 顶部 HUD
+    // 5. 顶部 HUD（含可点击【天时】胶囊）
     const topHud = createNode('TopHud', 710, 140, this.node, 0, 565);
     drawBox(topHud, 710, 140, '#0F172A', 18, '#D97706', 2, 210);
-    this.lblStage = createLabel(this.world.stage.name, 26, '#FDE047', topHud, 0, 42);
+    this.lblStage = createLabel(this.world.stage.name, 26, '#FDE047', topHud, -40, 42);
+
+    const weatherBtn = createNode('BtnWeather', 136, 36, topHud, 268, 42);
+    drawBox(weatherBtn, 136, 36, '#1E293B', 18, this.world.weather.colorHex, 2, 230);
+    createLabel(`天时·${this.world.weather.name}`, 17, this.world.weather.colorHex, weatherBtn, 0, 0, 128);
+    bindThrottleClick(weatherBtn, () => this.showWeatherDetailOverlay());
+
     const expBg = createNode('ExpBar', 520, 22, topHud, 0, 5);
     this.expBarGfx = expBg.addComponent(Graphics);
     this.lblLevel = createLabel('Lv.1', 18, '#FFFFFF', topHud, 0, 5);
     this.lblWave = createLabel(`第 1/${this.world.totalWaves} 波`, 20, '#E2E8F0', topHud, 0, -34);
+
+    // 右下角集火号令状态胶囊
+    const focusChip = createNode('FocusStatusChip', 152, 36, this.node, 268, -280);
+    drawBox(focusChip, 152, 36, '#2B1408', 18, '#F59E0B', 1.8, 215);
+    this.lblFocusStatus = createLabel('集火:就绪', 16, '#FEF08A', focusChip, 0, 0, 144);
 
     // 6. 左侧悬浮栏（退出 / 倍速 / 战报 / 自动大招开关 / 暂停）
     const leftBar = createNode('LeftBar', 84, 390, this.node, -318, 280);
@@ -758,6 +771,24 @@ export class BattleView extends Component {
       g.fillColor = hexColor(e.kind === 'boss' ? '#F59E0B' : '#EF4444', 255);
       g.rect(p.x - bw / 2, barY, bw * ratio, 6);
       g.fill();
+
+      // M2-13 集火旋转红金准星特效
+      if (this.world.focusTargetUid === e.uid && this.world.focusRemaining > 0) {
+        const ringR = e.radius + 16;
+        const rot = this.world.elapsed * 3.2;
+        g.strokeColor = hexColor('#EF4444', 240);
+        g.lineWidth = 3.5;
+        g.circle(p.x, p.y, ringR);
+        g.stroke();
+        g.strokeColor = hexColor('#FEF08A', 240);
+        g.lineWidth = 2.5;
+        for (let k = 0; k < 4; k++) {
+          const ang = rot + (k * Math.PI) / 2;
+          g.moveTo(p.x + Math.cos(ang) * (ringR - 8), p.y + Math.sin(ang) * (ringR - 8));
+          g.lineTo(p.x + Math.cos(ang) * (ringR + 9), p.y + Math.sin(ang) * (ringR + 9));
+          g.stroke();
+        }
+      }
     }
 
     // 清理已死亡敌怪节点
@@ -826,6 +857,84 @@ export class BattleView extends Component {
     this.lblTraits.string = list.length === 0
       ? '升级解锁词条'
       : list.slice(0, 9).map((t) => `· ${t.trait.name} Lv.${t.stacks}`).join('\n');
+
+    if (this.lblFocusStatus && this.lblFocusStatus.isValid) {
+      if (w.focusTargetUid !== null && w.focusRemaining > 0) {
+        this.lblFocusStatus.string = `集火中 ${w.focusRemaining.toFixed(1)}s`;
+      } else if (w.focusCooldown > 0) {
+        this.lblFocusStatus.string = `集火CD ${w.focusCooldown.toFixed(1)}s`;
+      } else {
+        this.lblFocusStatus.string = '集火:就绪';
+      }
+    }
+  }
+
+  /** 战场点击命中检测：扩大 +24px 容差，优先命中 Boss > 精英 > 最近小怪 */
+  private handleFieldTapFocus(e: EventTouch): void {
+    if (!this.world || this.world.status !== 'running' || this.paused) return;
+    const ut = this.fieldNode.getComponent(UITransform);
+    if (!ut) return;
+    const uiLoc = e.getUILocation();
+    const local = ut.convertToNodeSpaceAR(new Vec3(uiLoc.x, uiLoc.y, 0));
+    const bx = local.x + BATTLE_WIDTH / 2;
+    const by = local.y + BATTLE_HEIGHT / 2;
+    // 城墙下方为英雄操作区，不触发集火
+    if (by <= WALL_Y) return;
+
+    let bestUid: number | null = null;
+    let bestRank = Infinity;
+    for (const en of this.world.enemies) {
+      if (en.hp <= 0) continue;
+      const d = Math.hypot(en.x - bx, en.y - by);
+      if (d <= en.radius + 24) {
+        const pri = en.kind === 'boss' ? -2000 : en.kind === 'elite' ? -1000 : 0;
+        const rank = pri + d;
+        if (rank < bestRank) {
+          bestRank = rank;
+          bestUid = en.uid;
+        }
+      }
+    }
+    if (bestUid === null) return;
+
+    const res = this.world.setFocusTarget(bestUid);
+    if (res.ok) {
+      AudioManager.inst.playSfx('sfx_click', 0.8);
+      showToast(this.modalLayer, `${res.message}（易伤保底 +15%，4秒）`);
+    } else {
+      showToast(this.modalLayer, res.message);
+    }
+    this.refreshHud();
+  }
+
+  /** 顶部【天时】点击暂停并展示本关天时规则说明卡 */
+  private showWeatherDetailOverlay(): void {
+    const prevPaused = this.paused;
+    this.paused = true;
+    const wt = this.world.weather;
+
+    const mask = createNode('WeatherModalMask', 750, 1334, this.modalLayer, 0, 0);
+    drawBox(mask, 750, 1334, '#020617', 0, undefined, 0, 185);
+    const close = () => {
+      if (mask.isValid) mask.destroy();
+      this.paused = prevPaused;
+    };
+    mask.on(Node.EventType.TOUCH_END, close);
+
+    const panel = createNode('WeatherPanel', 560, 420, mask, 0, 20);
+    drawBox(panel, 560, 420, '#2B1B12', 20, wt.colorHex, 3, 252);
+    panel.on(Node.EventType.TOUCH_END, (ev: { propagationStopped: boolean }) => {
+      ev.propagationStopped = true;
+    });
+
+    createLabel(`本关天时 · ${wt.name}`, 32, wt.colorHex, panel, 0, 154, 480, Label.HorizontalAlign.CENTER, '#1C100B', 3, true);
+    createLabel(wt.desc, 22, '#F8FAFC', panel, 0, 46, 500, Label.HorizontalAlign.LEFT);
+    createLabel(wt.recommendText, 20, '#86EFAC', panel, 0, -52, 500, Label.HorizontalAlign.LEFT);
+
+    createButton('继续战斗', 240, 62, '#D97706', '#FFFFFF', panel, 0, -148, () => {
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      close();
+    }, 22);
   }
 
   protected onDestroy(): void {

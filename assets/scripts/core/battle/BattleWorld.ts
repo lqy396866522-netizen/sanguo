@@ -1,5 +1,6 @@
 import { ENEMY_TEMPLATES, getStageConfig } from '../configs/StageConfigs.ts';
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
+import { getWeatherConfig, type WeatherConfig } from '../configs/WeatherConfigs.ts';
 import {
   BOND_TRAIT_CONFIGS,
   GENERIC_TRAIT_CONFIGS,
@@ -26,6 +27,7 @@ import type {
   TeamBondSummary,
   TraitConfig,
   TraitOffer,
+  WeatherId,
 } from '../types.ts';
 
 export const BATTLE_WIDTH = 680;
@@ -34,6 +36,10 @@ export const WALL_Y = 140;
 export const HERO_Y = 68;
 export const HERO_SLOT_XS = [100, 220, 340, 460, 580];
 export const MAX_BATTLE_LEVEL = 15;
+export const FOCUS_DURATION = 4.0;
+export const FOCUS_COOLDOWN = 8.0;
+export const FOCUS_VULN_BONUS = 0.15;
+export const FOCUS_KILL_CD_REFUND = 2.0;
 
 /** M2-12 统一局内经验曲线（封顶 Lv.15） */
 export function nextBattleLevelExp(level: number): number {
@@ -49,6 +55,7 @@ export interface BattleInitInput {
   heroAtkCalculator: (save: HeroSaveState) => number;
   autoUlt?: boolean;
   allowAdPerkActions?: boolean;
+  weatherOverride?: WeatherId;
   seed?: number;
 }
 
@@ -86,12 +93,18 @@ const REACTION_PAIRS: Array<[string, string]> = [
  */
 export class BattleWorld {
   readonly stage: StageConfig;
+  readonly weather: WeatherConfig;
   readonly bonds: TeamBondSummary;
   readonly rng: SeededRng;
 
   status: BattleStatus = 'running';
   autoUlt = true;
   elapsed = 0;
+
+  // M2-13 集火号令状态（8s CD，4s 持续，易伤保底 +15%，提前击杀返 2s CD）
+  focusTargetUid: number | null = null;
+  focusRemaining = 0;
+  focusCooldown = 0;
 
   // 城墙状态（护盾取最高不叠加）
   wallHp: number;
@@ -152,6 +165,7 @@ export class BattleWorld {
 
   constructor(input: BattleInitInput) {
     this.stage = getStageConfig(input.stageId);
+    this.weather = getWeatherConfig(input.weatherOverride ?? this.stage.weatherId);
     this.bonds = input.bonds;
     this.rng = new SeededRng(input.seed ?? Date.now());
     this.autoUlt = input.autoUlt ?? true;
@@ -261,11 +275,49 @@ export class BattleWorld {
     return true;
   }
 
+  /** 集火号令：标记指定敌怪 4 秒（全队射程内优先索敌 + 易伤保底 15%，8 秒 CD） */
+  setFocusTarget(enemyUid: number): { ok: boolean; message: string; cooldownLeft: number } {
+    if (this.status !== 'running') {
+      return { ok: false, message: '当前不在战斗进行中', cooldownLeft: this.focusCooldown };
+    }
+    if (this.focusCooldown > 0) {
+      return {
+        ok: false,
+        message: `集火冷却中 (${this.focusCooldown.toFixed(1)}s)`,
+        cooldownLeft: this.focusCooldown,
+      };
+    }
+    const target = this.enemies.find((e) => e.uid === enemyUid && e.hp > 0);
+    if (!target) {
+      return { ok: false, message: '目标已阵亡', cooldownLeft: this.focusCooldown };
+    }
+    this.focusTargetUid = target.uid;
+    this.focusRemaining = FOCUS_DURATION;
+    this.focusCooldown = FOCUS_COOLDOWN;
+    return { ok: true, message: `集火标记：${target.name}`, cooldownLeft: this.focusCooldown };
+  }
+
+  /** 获取当前英雄受天时修正后的真实有效射程 */
+  getEffectiveHeroRange(hero: HeroRuntime): number {
+    return Math.round(hero.config.range * this.weather.heroRangeMult);
+  }
+
   /** 主循环步进（秒） */
   step(dt: number): void {
     if (this.status !== 'running' || dt <= 0) return;
     const safeDt = Math.min(dt, 0.1);
     this.elapsed += safeDt;
+
+    // 集火计时推进
+    if (this.focusCooldown > 0) {
+      this.focusCooldown = Math.max(0, this.focusCooldown - safeDt);
+    }
+    if (this.focusRemaining > 0) {
+      this.focusRemaining = Math.max(0, this.focusRemaining - safeDt);
+      if (this.focusRemaining <= 0) {
+        this.focusTargetUid = null;
+      }
+    }
 
     // 1. 团队动态增益计时
     if (this.teamBuffTimer > 0) {
@@ -454,7 +506,8 @@ export class BattleWorld {
     let hasBoss = false;
     for (const g of groups) {
       if (g.kind === 'boss') hasBoss = true;
-      for (let i = 0; i < g.count; i++) {
+      const count = Math.ceil(g.count * this.weather.spawnCountMult);
+      for (let i = 0; i < count; i++) {
         this.waveQueue.push({ time: g.delay + i * g.interval, kind: g.kind });
       }
     }
@@ -652,11 +705,24 @@ export class BattleWorld {
 
   private pickTarget(hero: HeroRuntime, prioritizeBoss = false, ignoreRange = false): EnemyRuntime | null {
     if (this.enemies.length === 0) return null;
+    const effRange = this.getEffectiveHeroRange(hero);
+
+    // 集火号令最高优先级：仅当集火目标存活且在射程内（或全屏技能）时优先锁定；射程外不发呆
+    if (this.focusTargetUid !== null && this.focusRemaining > 0) {
+      const focused = this.enemies.find((e) => e.uid === this.focusTargetUid && e.hp > 0);
+      if (focused) {
+        const distY = Math.max(0, focused.y - hero.y);
+        if (ignoreRange || distY <= effRange) {
+          return focused;
+        }
+      }
+    }
+
     let best: EnemyRuntime | null = null;
     let bestScore = Infinity;
     for (const e of this.enemies) {
       const distY = Math.max(0, e.y - hero.y);
-      if (!ignoreRange && distY > hero.config.range) continue;
+      if (!ignoreRange && distY > effRange) continue;
       let score = e.y; // 优先攻击最接近城墙的敌人
       if (prioritizeBoss) {
         if (e.kind === 'boss') score -= 900;
@@ -1092,7 +1158,9 @@ export class BattleWorld {
     // 2. 易伤区（区内取最高：易伤与破甲同乘区不叠加）
     const vulnVal = enemy.statuses.vuln?.value ?? 0;
     const armorBreakVal = enemy.statuses.armor_break?.value ?? 0;
-    const vulnZone = 1 + Math.max(vulnVal, armorBreakVal);
+    const focusVuln =
+      this.focusTargetUid === enemy.uid && this.focusRemaining > 0 ? FOCUS_VULN_BONUS : 0;
+    const vulnZone = 1 + Math.max(vulnVal, armorBreakVal, focusVuln);
 
     // 3. 暴击区（暴击率硬上限 75%，必暴状态绕过）
     let critRate = hero.critRate;
@@ -1137,6 +1205,10 @@ export class BattleWorld {
     }
     if (hero.config.id === 'niumowang' && spec.knockback && (enemy.kind === 'boss' || enemy.kind === 'elite')) {
       finalZone *= 1.2; // 牛魔蛮力
+    }
+    // 雷雨天时：雷/电系英雄（二郎真君、卧龙诸葛）伤害 ×1.20
+    if (this.weather.lightningDmgMult !== 1.0 && (hero.config.id === 'erlangshen' || hero.config.id === 'zhuge')) {
+      finalZone *= this.weather.lightningDmgMult;
     }
 
     // 护甲基础减伤（保持一定防线肉度）
@@ -1257,7 +1329,7 @@ export class BattleWorld {
 
     if (kind === 'freeze') {
       if (this.elapsed < enemy.freezeImmuneUntil) return; // 5s 内只能冻一次
-      const dur = duration + this.bonds.strategistControlDurBonus;
+      const dur = Math.max(0.5, duration + this.bonds.strategistControlDurBonus + this.weather.freezeDurDelta);
       enemy.freezeImmuneUntil = this.elapsed + 5.0;
       enemy.statuses.freeze = { remaining: dur, value: 1, stacks: 1 };
       this.controlAppliedCount += 1;
@@ -1266,7 +1338,7 @@ export class BattleWorld {
 
     if (kind === 'slow') {
       const dur = duration + this.bonds.strategistControlDurBonus;
-      const val = Math.min(0.75, value * (1 + this.bonds.strategistControlBoost));
+      const val = Math.min(0.75, value * (1 + this.bonds.strategistControlBoost) * this.weather.slowValueMult);
       const prev = enemy.statuses.slow;
       enemy.statuses.slow = {
         remaining: Math.max(prev?.remaining ?? 0, dur),
@@ -1278,7 +1350,8 @@ export class BattleWorld {
     }
 
     if (kind === 'burn' || kind === 'poison') {
-      const dur = duration * (1 + this.bonds.demonDotDurationPct);
+      const weatherDurMult = kind === 'burn' ? this.weather.burnDurMult : 1.0;
+      const dur = duration * (1 + this.bonds.demonDotDurationPct) * weatherDurMult;
       const maxStacks = kind === 'burn'
         ? (this.getTraitLevel('g_nezha') >= 3 ? 4 : 3)
         : (this.getTraitLevel('g_baigu') >= 3 ? 4 : 3);
@@ -1305,7 +1378,7 @@ export class BattleWorld {
   }
 
   private applyWallHealAndShield(healPct: number, shieldPct: number, isHuatuo: boolean): void {
-    const mult = isHuatuo ? 1.2 : 1.0; // 华佗被动「悬壶济世」+20%
+    const mult = (isHuatuo ? 1.2 : 1.0) * this.weather.wallHealShieldMult; // 华佗被动 + 阴风天时修正
     const heal = Math.round(this.wallMaxHp * healPct * mult);
     const shield = Math.round(this.wallMaxHp * shieldPct * mult);
     if (heal > 0) this.wallHp = Math.min(this.wallMaxHp, this.wallHp + heal);
@@ -1396,7 +1469,11 @@ export class BattleWorld {
             const owner = this.heroes[st.sourceHeroSlot ?? 0] ?? this.heroes[0];
             if (owner) {
               const rate = key === 'burn' ? 0.4 : 0.35;
-              const dotDmg = Math.max(1, Math.round((st.sourceAtk ?? owner.baseAtk) * rate * st.stacks * dotBonus));
+              const weatherDotMult = key === 'burn' ? this.weather.burnDmgMult : this.weather.poisonDmgMult;
+              const dotDmg = Math.max(
+                1,
+                Math.round((st.sourceAtk ?? owner.baseAtk) * rate * st.stacks * dotBonus * weatherDotMult),
+              );
               e.hp -= Math.min(e.hp, dotDmg);
               owner.totalDamage += dotDmg;
               this.eventQueue.push({
@@ -1423,7 +1500,7 @@ export class BattleWorld {
       if (!immobilized) {
         const stopY = WALL_Y + e.attackRange;
         if (e.y > stopY) {
-          e.y = Math.max(stopY, e.y - e.speed * speedFactor * dt);
+          e.y = Math.max(stopY, e.y - e.speed * speedFactor * this.weather.enemySpeedMult * dt);
         } else {
           e.attackTimer -= dt;
           if (e.attackTimer <= 0) {
@@ -1472,6 +1549,13 @@ export class BattleWorld {
     this.enemies = this.enemies.filter((x) => x.uid !== enemy.uid);
     this.killCount += 1;
 
+    // 集火目标提前阵亡：立即清除标记并返还 2 秒 CD
+    if (this.focusTargetUid === enemy.uid) {
+      this.focusTargetUid = null;
+      this.focusRemaining = 0;
+      this.focusCooldown = Math.max(0, this.focusCooldown - FOCUS_KILL_CD_REFUND);
+    }
+
     // 白起被动「杀神」：击杀精英 / Boss 后，3s 内攻速 +40%
     if (killer && killer.config.id === 'baiqi' && (enemy.kind === 'elite' || enemy.kind === 'boss')) {
       killer.baiqiKillSpeedTimer = 3.0;
@@ -1492,9 +1576,10 @@ export class BattleWorld {
       }
     }
 
-    this.exp += enemy.exp;
+    const gainedExp = Math.max(1, Math.round(enemy.exp * this.weather.expGainMult));
+    this.exp += gainedExp;
     this.eventQueue.push({
-      type: 'enemy_kill', x: enemy.x, y: enemy.y, exp: enemy.exp, kind: enemy.kind,
+      type: 'enemy_kill', x: enemy.x, y: enemy.y, exp: gainedExp, kind: enemy.kind,
     });
 
     if (this.status === 'running' && this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {

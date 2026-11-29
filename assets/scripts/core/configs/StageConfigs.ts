@@ -1,4 +1,5 @@
-import type { EnemyKind, EnemyTemplate, StageConfig, WaveSpawnGroup } from '../types.ts';
+import type { EnemyKind, EnemyTemplate, StageConfig, WaveSpawnGroup, WeatherId } from '../types.ts';
+import { getWeatherConfig } from './WeatherConfigs.ts';
 
 export const ENEMY_TEMPLATES: Record<EnemyKind, EnemyTemplate> = {
   grunt: {
@@ -169,19 +170,12 @@ function buildStageWaves(stageId: number): WaveSpawnGroup[][] {
   return waves;
 }
 
-export interface WeatherMeta {
-  name: string;
-  desc: string;
-}
-
-const WEATHER_CYCLE: WeatherMeta[] = [
-  { name: '清明', desc: '天朗气清，无特殊增减益，适合稳健布阵。' },
-  { name: '夜雾', desc: '浓雾遮目：我方射程 -15%，敌军移速 +10%，建议配控制与近中程门客。' },
-  { name: '雷雨', desc: '雷电交加：雷策/法术爆发伤害 +15%，灼烧持续时间 -20%。' },
-  { name: '烈日', desc: '赤日炎炎：火攻灼烧伤害 +25%，冰冻持续时间 -20%。' },
-  { name: '寒冬', desc: '天寒地冻：寒冰减速与冰冻效果 +20%，敌军移速 -10%。' },
-  { name: '阴风', desc: '阴风阵阵：剧毒叠层与引爆伤害 +20%，远程敌军攻速 +10%。' },
-  { name: '战鼓', desc: '战鼓擂动：全队暴击率 +10%，Boss 狂暴伤害 +15%。' },
+/** 20 关渐进天时分配：1-1~1-4 固定清明，1-5 起按章节主题引入其余 6 种天时 */
+const STAGE_WEATHER_IDS: WeatherId[] = [
+  'clear', 'clear', 'clear', 'clear', 'war_drum',
+  'night_fog', 'harsh_winter', 'harsh_winter', 'thunderstorm', 'harsh_winter',
+  'scorching_sun', 'scorching_sun', 'war_drum', 'scorching_sun', 'thunderstorm',
+  'gloomy_wind', 'night_fog', 'gloomy_wind', 'war_drum', 'gloomy_wind',
 ];
 
 const CHAPTER_ENEMY_TAGS: Record<number, string[]> = {
@@ -220,7 +214,8 @@ export const STAGE_CONFIGS: StageConfig[] = STAGE_NAMES.map((name, idx) => {
   const chapter = Math.floor(idx / 5) + 1;
   const baseEnemyHp = Math.round(165 * Math.pow(1.62, id - 1));
   const baseEnemyAtk = Math.round(24 * Math.pow(1.42, id - 1));
-  const weather = id === 1 ? WEATHER_CYCLE[0] : WEATHER_CYCLE[idx % WEATHER_CYCLE.length];
+  const weatherId: WeatherId = STAGE_WEATHER_IDS[idx] ?? 'clear';
+  const weather = getWeatherConfig(weatherId);
   return {
     id,
     name,
@@ -234,6 +229,7 @@ export const STAGE_CONFIGS: StageConfig[] = STAGE_NAMES.map((name, idx) => {
     rewardStone: Math.round(6 + id * 1.5),
     // V1 拍板口径：普通关首通 150 元宝，每章第 5 关 Boss 首通 200 元宝
     rewardGem: id % 5 === 0 ? 200 : 150,
+    weatherId,
     weatherName: weather.name,
     weatherDesc: weather.desc,
     enemyTags: CHAPTER_ENEMY_TAGS[chapter] ?? ['均衡妖潮'],

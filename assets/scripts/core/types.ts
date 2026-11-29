@@ -148,6 +148,15 @@ export interface WaveSpawnGroup {
   delay: number;
 }
 
+export type WeatherId =
+  | 'clear'
+  | 'night_fog'
+  | 'thunderstorm'
+  | 'scorching_sun'
+  | 'harsh_winter'
+  | 'gloomy_wind'
+  | 'war_drum';
+
 export interface StageConfig {
   id: number;
   name: string;
@@ -160,6 +169,7 @@ export interface StageConfig {
   rewardExpPill: number;
   rewardStone: number;
   rewardGem: number;
+  weatherId?: WeatherId;
   weatherName?: string;
   weatherDesc?: string;
   enemyTags?: string[];
