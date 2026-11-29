@@ -1,4 +1,4 @@
-import { EventTouch, Label, Node } from 'cc';
+import { EventTouch, Label, Node, UIOpacity, UITransform, Vec3 } from 'cc';
 import { FACTION_META, HERO_CONFIGS, HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { evaluateTeamBonds } from '../core/meta/BondSystem.ts';
 import { calcHeroPower } from '../core/meta/GrowthSystem.ts';
@@ -43,6 +43,8 @@ export class FormationView {
   private factionFilter: FactionFilter = 'all';
   private pendingReplaceHeroId: string | null = null;
   private recPopup: LineupRecommendPopup | null = null;
+  private dragGhost: Node | null = null;
+  private dragHoverFrame: Node | null = null;
 
   constructor(parent: Node, store: PlayerStore, deps: FormationViewDeps) {
     this.store = store;
@@ -63,6 +65,7 @@ export class FormationView {
   }
 
   render(): void {
+    this.clearDragVisuals();
     this.root.removeAllChildren();
 
     const bg = createNode('Bg', 750, 1334, this.root, 0, 0);
@@ -183,26 +186,72 @@ export class FormationView {
         createLabel(`${cfg.name}`, 14, '#FFFFFF', slot, 0, -28, 112, Label.HorizontalAlign.CENTER, '#1C100B', 2, true);
         createLabel(`Lv.${hs.level} 射${cfg.range}`, 11, '#FEF08A', slot, 0, -45, 112);
 
-        // 支持短按（下阵或替换）+ 横向拖拽换位（FM-01 / FM-02）
-        let startX = 0;
-        slot.on(Node.EventType.TOUCH_START, (e: EventTouch) => {
-          startX = e.getUILocation().x;
-        });
-        slot.on(Node.EventType.TOUCH_END, (e: EventTouch) => {
-          const dx = e.getUILocation().x - startX;
-          if (Math.abs(dx) >= 65 && !this.pendingReplaceHeroId) {
-            const step = Math.round(dx / 134);
-            const targetIdx = Math.max(0, Math.min(4, i + (step === 0 ? (dx > 0 ? 1 : -1) : step)));
+        // 支持短按（下阵或替换）+ 浏览器/触屏拖拽换位（完整覆盖 TOUCH_MOVE / TOUCH_END / TOUCH_CANCEL）
+        const slotCenters = [-268, -134, 0, 134, 268];
+        const panelUT = panel.getComponent(UITransform);
+        const rootUT = this.root.getComponent(UITransform);
+        let startUiX = 0;
+        let startUiY = 0;
+        let isDragging = false;
+        let hoverSlotIdx = i;
+
+        const calcTargetSlot = (e: EventTouch): number => {
+          const loc = e.getUILocation();
+          if (!panelUT) return i;
+          const local = panelUT.convertToNodeSpaceAR(new Vec3(loc.x, loc.y, 0));
+          let bestIdx = 0;
+          let bestDist = Infinity;
+          for (let k = 0; k < 5; k++) {
+            const d = Math.abs(local.x - slotCenters[k]);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = k;
+            }
+          }
+          return bestIdx;
+        };
+
+        const createGhost = (e: EventTouch) => {
+          this.clearDragVisuals();
+          const ghost = createNode('DragGhost', 118, 112, this.root, 0, 0);
+          drawBox(ghost, 118, 112, '#3B2518', 12, '#FEF08A', 3, 225);
+          const gAva = createNode('Ava', 66, 66, ghost, 0, 12);
+          void ArtAssetManager.inst.applyToNode(gAva, 'art_battle', `heroes/hero_${hid}_avatar`);
+          createLabel(cfg.name, 14, '#FEF08A', ghost, 0, -32, 110, Label.HorizontalAlign.CENTER, '#1C100B', 2, true);
+          const op = ghost.addComponent(UIOpacity);
+          op.opacity = 210;
+          this.dragGhost = ghost;
+
+          const hover = createNode('DragHoverFrame', 126, 120, panel, slotCenters[i], 6);
+          drawBox(hover, 126, 120, '#22C55E', 14, '#86EFAC', 3.5, 48);
+          this.dragHoverFrame = hover;
+
+          const loc = e.getUILocation();
+          if (rootUT) {
+            const p = rootUT.convertToNodeSpaceAR(new Vec3(loc.x, loc.y, 0));
+            ghost.setPosition(p.x, p.y, 0);
+          }
+        };
+
+        const finishTouch = (e: EventTouch, isCancel: boolean) => {
+          const wasDragging = isDragging;
+          const targetIdx = wasDragging ? calcTargetSlot(e) : i;
+          isDragging = false;
+          this.clearDragVisuals();
+
+          if (wasDragging) {
             if (targetIdx !== i) {
               const tmp = this.draftSlots[i];
               this.draftSlots[i] = this.draftSlots[targetIdx];
               this.draftSlots[targetIdx] = tmp;
-              AudioManager.inst.playSfx('sfx_click', 0.7);
-              this.deps.onToast(`已将 ${cfg.name} 调整至 ${targetIdx + 1} 号位`);
+              AudioManager.inst.playSfx('sfx_click', 0.75);
+              this.deps.onToast(`已将 ${cfg.name} 换至 ${targetIdx + 1} 号位`);
               this.render();
-              return;
             }
+            return;
           }
+
+          if (isCancel) return;
           AudioManager.inst.playSfx('sfx_click', 0.65);
           if (this.pendingReplaceHeroId) {
             this.draftSlots[i] = this.pendingReplaceHeroId;
@@ -211,7 +260,41 @@ export class FormationView {
             this.draftSlots[i] = '';
           }
           this.render();
+        };
+
+        slot.on(Node.EventType.TOUCH_START, (e: EventTouch) => {
+          const loc = e.getUILocation();
+          startUiX = loc.x;
+          startUiY = loc.y;
+          isDragging = false;
+          hoverSlotIdx = i;
         });
+
+        slot.on(Node.EventType.TOUCH_MOVE, (e: EventTouch) => {
+          if (this.pendingReplaceHeroId) return;
+          const loc = e.getUILocation();
+          const dist = Math.hypot(loc.x - startUiX, loc.y - startUiY);
+          if (!isDragging && dist >= 12) {
+            isDragging = true;
+            createGhost(e);
+          }
+          if (isDragging) {
+            if (this.dragGhost && this.dragGhost.isValid && rootUT) {
+              const p = rootUT.convertToNodeSpaceAR(new Vec3(loc.x, loc.y, 0));
+              this.dragGhost.setPosition(p.x, p.y, 0);
+            }
+            const nextHover = calcTargetSlot(e);
+            if (nextHover !== hoverSlotIdx) {
+              hoverSlotIdx = nextHover;
+              if (this.dragHoverFrame && this.dragHoverFrame.isValid) {
+                this.dragHoverFrame.setPosition(slotCenters[hoverSlotIdx], 6, 0);
+              }
+            }
+          }
+        });
+
+        slot.on(Node.EventType.TOUCH_END, (e: EventTouch) => finishTouch(e, false));
+        slot.on(Node.EventType.TOUCH_CANCEL, (e: EventTouch) => finishTouch(e, true));
       } else {
         drawBox(slot, 120, 114, '#1E140E', 12, isReplaceHighlight ? '#4ADE80' : '#64748B', isReplaceHighlight ? 3 : 1.5);
         createLabel(i === 2 ? '空槽\n(居中位)' : '空槽', 16, '#94A3B8', slot, 0, 0);
@@ -389,7 +472,15 @@ export class FormationView {
     this.deps.onClose();
   }
 
+  private clearDragVisuals(): void {
+    if (this.dragGhost && this.dragGhost.isValid) this.dragGhost.destroy();
+    if (this.dragHoverFrame && this.dragHoverFrame.isValid) this.dragHoverFrame.destroy();
+    this.dragGhost = null;
+    this.dragHoverFrame = null;
+  }
+
   destroy(): void {
+    this.clearDragVisuals();
     this.recPopup?.destroy();
     if (this.root.isValid) this.root.destroy();
   }
