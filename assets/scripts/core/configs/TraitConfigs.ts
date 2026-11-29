@@ -297,7 +297,7 @@ export const GENERIC_TRAIT_CONFIGS: TraitConfig[] = [
       '回复城墙 24% 血量并附加 20% 护盾',
       '回复城墙 32% 血量并附加 25% 护盾',
     ],
-    color: 'green',
+    color: 'white',
     maxStacks: 3,
     isGeneric: true,
     weight: 30,
@@ -307,9 +307,10 @@ export const GENERIC_TRAIT_CONFIGS: TraitConfig[] = [
     name: '全军齐心',
     desc: '全队攻击力 +12%（加攻区）',
     levelDescs: ['全队攻击力 +12%', '全队攻击力 +24%', '全队攻击力 +36%'],
-    color: 'green',
+    color: 'yellow',
     maxStacks: 3,
     isGeneric: true,
+    weatherTags: ['战鼓', '烈日'],
     weight: 28,
   },
   {
@@ -317,9 +318,10 @@ export const GENERIC_TRAIT_CONFIGS: TraitConfig[] = [
     name: '疾风战鼓',
     desc: '全队普攻速度 +12%',
     levelDescs: ['全队攻速 +12%', '全队攻速 +24%', '全队攻速 +36%'],
-    color: 'blue',
+    color: 'yellow',
     maxStacks: 3,
     isGeneric: true,
+    weatherTags: ['战鼓', '夜雾'],
     weight: 25,
   },
   {
@@ -327,9 +329,10 @@ export const GENERIC_TRAIT_CONFIGS: TraitConfig[] = [
     name: '灵气潮汐',
     desc: '全队技能与大招冷却 -8%',
     levelDescs: ['全队冷却 -8%', '全队冷却 -16%', '全队冷却 -24%'],
-    color: 'blue',
+    color: 'yellow',
     maxStacks: 3,
     isGeneric: true,
+    weatherTags: ['雷雨', '寒冬'],
     weight: 24,
   },
   {
@@ -341,15 +344,111 @@ export const GENERIC_TRAIT_CONFIGS: TraitConfig[] = [
       '全队暴击率 +16%、暴伤 +30%',
       '全队暴击率 +24%、暴伤 +45%',
     ],
-    color: 'red',
+    color: 'yellow',
     maxStacks: 3,
     isGeneric: true,
+    weatherTags: ['战鼓', '清明'],
     weight: 20,
+  },
+];
+
+/** M2-12 新增：4 张城墙专属强化词条（⚪城墙） */
+export const WALL_TRAIT_CONFIGS: TraitConfig[] = [
+  {
+    id: 'wall_iron_bastion',
+    name: '固若金汤',
+    desc: '城墙受到的伤害额外降低 10%',
+    levelDescs: ['城墙额外减伤 +10%', '城墙额外减伤 +20%', '城墙额外减伤 +30%'],
+    color: 'white',
+    maxStacks: 3,
+    weight: 22,
+  },
+  {
+    id: 'wall_shield_burst',
+    name: '金钟护城',
+    desc: '立即获得 22% 城墙最大生命值护盾',
+    levelDescs: ['立即获得 22% 城墙护盾', '立即获得 32% 城墙护盾', '立即获得 45% 城墙护盾'],
+    color: 'white',
+    maxStacks: 3,
+    weight: 22,
+  },
+  {
+    id: 'wall_regen',
+    name: '生生不息',
+    desc: '每 5 秒自动回复 3% 城墙最大生命值',
+    levelDescs: ['每 5 秒回复 3% 城墙血量', '每 5 秒回复 6% 城墙血量', '每 5 秒回复 9% 城墙血量'],
+    color: 'white',
+    maxStacks: 3,
+    weight: 20,
+  },
+  {
+    id: 'wall_thorns',
+    name: '铁棘反甲',
+    desc: '敌军攻墙时反弹 15% 全队平均攻击力的伤害',
+    levelDescs: ['攻墙反弹 15% 均攻伤害', '攻墙反弹 30% 均攻伤害', '攻墙反弹 50% 均攻伤害'],
+    color: 'white',
+    maxStacks: 3,
+    weight: 18,
+  },
+];
+
+/** M2-12 新增：4 张阵营羁绊强化词条（🟣羁绊，仅激活对应阵营羁绊时进池） */
+export const BOND_TRAIT_CONFIGS: TraitConfig[] = [
+  {
+    id: 'bond_immortal_plus',
+    name: '仙神共鸣',
+    desc: '仙神阵营门客攻击力 +18%、冷却额外 -5%',
+    levelDescs: ['仙神攻 +18%、冷却 -5%', '仙神攻 +36%、冷却 -10%', '仙神攻 +55%、冷却 -15%'],
+    color: 'purple',
+    maxStacks: 3,
+    requiredFaction: 'immortal',
+    weatherTags: ['雷雨', '寒冬'],
+    weight: 24,
+  },
+  {
+    id: 'bond_demon_plus',
+    name: '妖灵狂潮',
+    desc: '妖灵阵营门客攻击力 +18%、持续伤害额外 +20%',
+    levelDescs: ['妖灵攻 +18%、持续伤 +20%', '妖灵攻 +36%、持续伤 +40%', '妖灵攻 +55%、持续伤 +60%'],
+    color: 'purple',
+    maxStacks: 3,
+    requiredFaction: 'demon',
+    weatherTags: ['阴风', '烈日'],
+    weight: 24,
+  },
+  {
+    id: 'bond_general_plus',
+    name: '名将铁血',
+    desc: '名将阵营门客攻击力 +18%、暴击伤害 +20%',
+    levelDescs: ['名将攻 +18%、暴伤 +20%', '名将攻 +36%、暴伤 +40%', '名将攻 +55%、暴伤 +60%'],
+    color: 'purple',
+    maxStacks: 3,
+    requiredFaction: 'general',
+    weatherTags: ['战鼓', '清明'],
+    weight: 24,
+  },
+  {
+    id: 'bond_strategist_plus',
+    name: '奇谋运筹',
+    desc: '奇谋阵营门客攻击力 +18%、技能冷却额外 -6%',
+    levelDescs: ['奇谋攻 +18%、冷却 -6%', '奇谋攻 +36%、冷却 -12%', '奇谋攻 +55%、冷却 -18%'],
+    color: 'purple',
+    maxStacks: 3,
+    requiredFaction: 'strategist',
+    weatherTags: ['夜雾', '寒冬'],
+    weight: 24,
   },
 ];
 
 export const TRAIT_CONFIGS: TraitConfig[] = [...HERO_TRAIT_CONFIGS, ...GENERIC_TRAIT_CONFIGS];
 
+export const ALL_TRAIT_CONFIGS: TraitConfig[] = [
+  ...HERO_TRAIT_CONFIGS,
+  ...GENERIC_TRAIT_CONFIGS,
+  ...WALL_TRAIT_CONFIGS,
+  ...BOND_TRAIT_CONFIGS,
+];
+
 export const TRAIT_MAP: Record<string, TraitConfig> = Object.fromEntries(
-  TRAIT_CONFIGS.map((t) => [t.id, t]),
+  ALL_TRAIT_CONFIGS.map((t) => [t.id, t]),
 );

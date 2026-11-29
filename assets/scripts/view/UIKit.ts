@@ -29,8 +29,11 @@ export const RARITY_COLORS: Record<Rarity, string> = {
 
 export const TRAIT_COLORS: Record<TraitColor, { bg: string; border: string; badge: string; label: string }> = {
   green: { bg: '#132A23', border: '#22C55E', badge: '#16A34A', label: '普攻强化' },
-  blue: { bg: '#132238', border: '#38BDF8', badge: '#0284C7', label: '天赋协同' },
-  red: { bg: '#33141B', border: '#EF4444', badge: '#DC2626', label: '大招蜕变' },
+  blue: { bg: '#132238', border: '#38BDF8', badge: '#0284C7', label: '技能天赋' },
+  red: { bg: '#33141B', border: '#EF4444', badge: '#DC2626', label: '必杀蜕变' },
+  yellow: { bg: '#332810', border: '#FACC15', badge: '#CA8A04', label: '全队增幅' },
+  purple: { bg: '#2B163B', border: '#C084FC', badge: '#9333EA', label: '羁绊共鸣' },
+  white: { bg: '#1F2937', border: '#E2E8F0', badge: '#64748B', label: '城墙铁壁' },
 };
 
 export function hexColor(hex: string, alpha = 255): Color {

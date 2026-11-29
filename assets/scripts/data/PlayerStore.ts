@@ -1091,6 +1091,15 @@ export class PlayerStore {
     return this.state.settings[key];
   }
 
+  /** 持久化战斗自动分项设置（自动选词条 + 自动大招） */
+  setBattleAutoConfig(autoPerk: boolean, autoUlt: boolean): void {
+    if (!this.state.settings) return;
+    this.state.settings.autoPerk = autoPerk;
+    this.state.settings.autoUlt = autoUlt;
+    this.state.settings.autoBattle = autoPerk || autoUlt;
+    this.persist(true);
+  }
+
   /** 切换左侧活动区折叠/展开并持久化 */
   toggleCollapseLeftEvents(): boolean {
     if (!this.state.settings) return false;

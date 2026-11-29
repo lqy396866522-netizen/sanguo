@@ -1,6 +1,12 @@
 import { ENEMY_TEMPLATES, getStageConfig } from '../configs/StageConfigs.ts';
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
-import { GENERIC_TRAIT_CONFIGS, HERO_TRAIT_CONFIGS, TRAIT_MAP } from '../configs/TraitConfigs.ts';
+import {
+  BOND_TRAIT_CONFIGS,
+  GENERIC_TRAIT_CONFIGS,
+  HERO_TRAIT_CONFIGS,
+  TRAIT_MAP,
+  WALL_TRAIT_CONFIGS,
+} from '../configs/TraitConfigs.ts';
 import { getSkillLevelCdFactor, getSkillLevelDamageMult } from '../meta/GrowthSystem.ts';
 import { SeededRng } from '../SeededRng.ts';
 import type {
@@ -27,6 +33,12 @@ export const BATTLE_HEIGHT = 960;
 export const WALL_Y = 140;
 export const HERO_Y = 68;
 export const HERO_SLOT_XS = [100, 220, 340, 460, 580];
+export const MAX_BATTLE_LEVEL = 15;
+
+/** M2-12 统一局内经验曲线（封顶 Lv.15） */
+export function nextBattleLevelExp(level: number): number {
+  return 40 + 12 * Math.max(1, Math.floor(level));
+}
 
 export interface BattleInitInput {
   stageId: number;
@@ -36,6 +48,7 @@ export interface BattleInitInput {
   wallDamageReduce: number;
   heroAtkCalculator: (save: HeroSaveState) => number;
   autoUlt?: boolean;
+  allowAdPerkActions?: boolean;
   seed?: number;
 }
 
@@ -91,12 +104,17 @@ export class BattleWorld {
   killCount = 0;
   controlAppliedCount = 0;
 
-  // 局内升级与 48+5 混合词条
+  // 局内升级与 6 色词条池（封顶 Lv.15）
   battleLevel = 1;
   exp = 0;
-  expToNext = 30;
+  expToNext = nextBattleLevelExp(1);
   pendingOffers: TraitOffer[] = [];
   selectedTraits: Record<string, number> = {};
+  perkFreeRefreshLeft = 1;
+  perkAdRefreshLeft = 2;
+  perkTakeAllUsed = false;
+  readonly allowAdPerkActions: boolean;
+  private wallRegenTimer = 0;
 
   // 团队动态增益
   teamBuffAtkPct = 0;            // 女帝圣旨天威加攻
@@ -137,6 +155,7 @@ export class BattleWorld {
     this.bonds = input.bonds;
     this.rng = new SeededRng(input.seed ?? Date.now());
     this.autoUlt = input.autoUlt ?? true;
+    this.allowAdPerkActions = input.allowAdPerkActions ?? true;
     this.totalWaves = this.stage.waves.length;
 
     this.wallMaxHp = Math.round(input.wallMaxHp);
@@ -261,6 +280,16 @@ export class BattleWorld {
       if (this.zhugeRangeTimer === 0) this.zhugeRangeStacks = 0;
     }
 
+    // 城墙词条「生生不息」：每 5 秒自动回复 3%/6%/9% 最大血量
+    const regenLv = this.getTraitLevel('wall_regen');
+    if (regenLv > 0 && this.wallHp > 0 && this.wallHp < this.wallMaxHp) {
+      this.wallRegenTimer += safeDt;
+      if (this.wallRegenTimer >= 5.0) {
+        this.wallRegenTimer -= 5.0;
+        this.applyWallHealAndShield(regenLv * 0.03, 0, false);
+      }
+    }
+
     // 2. 波次刷怪
     this.updateWaveSpawner(safeDt);
 
@@ -294,30 +323,101 @@ export class BattleWorld {
     }
   }
 
-  /** 玩家在升级 3 选 1 弹窗中选择词条 */
+  private applySingleTrait(traitId: string): void {
+    const lv = (this.selectedTraits[traitId] ?? 0) + 1;
+    this.selectedTraits[traitId] = lv;
+
+    if (traitId === 'gen_wall_repair') {
+      const healPcts = [0.18, 0.24, 0.32];
+      const shieldPcts = [0.15, 0.2, 0.25];
+      this.applyWallHealAndShield(healPcts[lv - 1] ?? 0.2, shieldPcts[lv - 1] ?? 0.15, false);
+    } else if (traitId === 'wall_shield_burst') {
+      const shieldPcts = [0.22, 0.32, 0.45];
+      this.applyWallHealAndShield(0, shieldPcts[lv - 1] ?? 0.22, false);
+    }
+  }
+
+  /** 玩家在升级 3 选 1 弹窗中选择单张词条 */
   chooseTrait(traitId: string): boolean {
     if (this.status !== 'choosing_trait') return false;
     const offer = this.pendingOffers.find((o) => o.trait.id === traitId);
     if (!offer) return false;
 
-    const lv = (this.selectedTraits[traitId] ?? 0) + 1;
-    this.selectedTraits[traitId] = lv;
-
-    // 通用兜底词条「固若金汤」立即生效回血+护盾
-    if (traitId === 'gen_wall_repair') {
-      const healPcts = [0.18, 0.24, 0.32];
-      const shieldPcts = [0.15, 0.2, 0.25];
-      this.applyWallHealAndShield(healPcts[lv - 1] ?? 0.2, shieldPcts[lv - 1] ?? 0.15, false);
-    }
-
+    this.applySingleTrait(traitId);
     this.recalcHeroStats();
     this.pendingOffers = [];
     this.status = 'running';
 
-    if (this.exp >= this.expToNext) {
+    if (this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {
       this.triggerLevelUp();
     }
     return true;
+  }
+
+  /**
+   * 刷新当前三选一词条（支持单卡锁定保留原位）
+   * - mode === 'free'：消耗每局 1 次免费刷新
+   * - mode === 'ad'：消耗每局最多 2 次广告刷新（调用前需确保激励视频完整看完）
+   */
+  refreshPendingOffers(
+    lockedIndex: number | null,
+    mode: 'free' | 'ad',
+  ): { ok: boolean; message: string; offers: TraitOffer[] } {
+    if (this.status !== 'choosing_trait' || this.pendingOffers.length === 0) {
+      return { ok: false, message: '当前不在词条选择阶段', offers: this.pendingOffers };
+    }
+    if (mode === 'free') {
+      if (this.perkFreeRefreshLeft <= 0) {
+        return { ok: false, message: '本局免费刷新次数已用完', offers: this.pendingOffers };
+      }
+      this.perkFreeRefreshLeft -= 1;
+    } else {
+      if (!this.allowAdPerkActions) {
+        return { ok: false, message: '当前模式不支持广告刷新', offers: this.pendingOffers };
+      }
+      if (this.perkAdRefreshLeft <= 0) {
+        return { ok: false, message: '本局广告刷新次数已用完', offers: this.pendingOffers };
+      }
+      this.perkAdRefreshLeft -= 1;
+    }
+
+    const validLock =
+      lockedIndex !== null && lockedIndex >= 0 && lockedIndex < this.pendingOffers.length
+        ? lockedIndex
+        : null;
+    const lockedOffer = validLock !== null ? this.pendingOffers[validLock] : undefined;
+    const nextOffers = this.rollTraitOffers(validLock, lockedOffer);
+    if (nextOffers.length > 0) {
+      this.pendingOffers = nextOffers;
+    }
+    return { ok: true, message: '词条已刷新', offers: this.pendingOffers };
+  }
+
+  /** 【全都要】一次性获得当前展示的全部 3 张词条（每局限 1 次） */
+  takeAllPendingTraits(): { ok: boolean; message: string; gainedIds: string[] } {
+    if (this.status !== 'choosing_trait' || this.pendingOffers.length === 0) {
+      return { ok: false, message: '当前不在词条选择阶段', gainedIds: [] };
+    }
+    if (!this.allowAdPerkActions) {
+      return { ok: false, message: '当前模式不支持全都要', gainedIds: [] };
+    }
+    if (this.perkTakeAllUsed) {
+      return { ok: false, message: '本局【全都要】已使用', gainedIds: [] };
+    }
+
+    this.perkTakeAllUsed = true;
+    const gainedIds = this.pendingOffers.map((o) => o.trait.id);
+    for (const id of gainedIds) {
+      this.applySingleTrait(id);
+    }
+    this.recalcHeroStats();
+    this.pendingOffers = [];
+    this.status = 'running';
+
+    if (this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {
+      this.triggerLevelUp();
+    }
+    return { ok: true, message: `全部词条已生效（共 ${gainedIds.length} 项）！`, gainedIds };
   }
 
   getDpsLeaderboard(): DpsEntry[] {
@@ -1328,7 +1428,7 @@ export class BattleWorld {
           e.attackTimer -= dt;
           if (e.attackTimer <= 0) {
             e.attackTimer = e.attackInterval;
-            this.damageWall(e.atk);
+            this.damageWall(e.atk, e);
           }
         }
       }
@@ -1338,8 +1438,10 @@ export class BattleWorld {
     this.enemies = alive;
   }
 
-  private damageWall(rawAtk: number): void {
-    const reduced = Math.max(1, Math.round(rawAtk * (1 - this.wallDamageReduce)));
+  private damageWall(rawAtk: number, attacker?: EnemyRuntime): void {
+    const bastionReduce = this.getTraitLevel('wall_iron_bastion') * 0.1;
+    const totalReduce = Math.min(0.75, this.wallDamageReduce + bastionReduce);
+    const reduced = Math.max(1, Math.round(rawAtk * (1 - totalReduce)));
     let absorbed = 0;
     let remaining = reduced;
     if (this.wallShield > 0) {
@@ -1349,6 +1451,17 @@ export class BattleWorld {
     }
     if (remaining > 0) {
       this.wallHp = Math.max(0, this.wallHp - remaining);
+    }
+    // 城墙词条「铁棘反甲」：敌军攻墙时反弹伤害
+    const thornsLv = this.getTraitLevel('wall_thorns');
+    if (thornsLv > 0 && attacker && attacker.hp > 0 && this.heroes.length > 0) {
+      const avgAtk = this.heroes.reduce((s, h) => s + h.baseAtk, 0) / this.heroes.length;
+      const mult = thornsLv === 1 ? 0.15 : thornsLv === 2 ? 0.3 : 0.5;
+      const reflect = Math.max(1, Math.round(avgAtk * mult));
+      attacker.hp = Math.max(0, attacker.hp - reflect);
+      if (attacker.hp <= 0) {
+        this.onEnemyKilled(attacker, this.heroes[0]);
+      }
     }
     this.eventQueue.push({
       type: 'wall_hit', damage: remaining, wallHp: this.wallHp, wallMaxHp: this.wallMaxHp, absorbed,
@@ -1384,19 +1497,20 @@ export class BattleWorld {
       type: 'enemy_kill', x: enemy.x, y: enemy.y, exp: enemy.exp, kind: enemy.kind,
     });
 
-    if (this.status === 'running' && this.exp >= this.expToNext) {
+    if (this.status === 'running' && this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {
       this.triggerLevelUp();
     }
   }
 
   // ============================================================
-  // 升级 3 选 1（48 专属 80% + 5 通用 20%，智能「推荐」标记）
+  // 升级 3 选 1（6 色词条池 + 权重算法 + 硬约束 + 锁卡重抽）
   // ============================================================
 
   private triggerLevelUp(): void {
-    this.exp -= this.expToNext;
+    if (this.battleLevel >= MAX_BATTLE_LEVEL) return;
+    this.exp = Math.max(0, this.exp - this.expToNext);
     this.battleLevel += 1;
-    this.expToNext = Math.round(30 + (this.battleLevel - 1) * 18 + Math.pow(this.battleLevel - 1, 2) * 2.5);
+    this.expToNext = nextBattleLevelExp(this.battleLevel);
 
     const offers = this.rollTraitOffers();
     if (offers.length === 0) return;
@@ -1406,32 +1520,22 @@ export class BattleWorld {
     this.eventQueue.push({ type: 'level_up', level: this.battleLevel, offers });
   }
 
-  private rollTraitOffers(): TraitOffer[] {
+  /** 抽取 3 张词条（支持锁定槽位原位保留，满足全部 3 条硬约束） */
+  rollTraitOffers(lockedSlot: number | null = null, lockedOffer?: TraitOffer): TraitOffer[] {
     const heroIds = new Set(this.heroes.map((h) => h.config.id));
+    const activeFactions = new Set(this.bonds.activations.map((a) => a.faction));
+    const weatherName = this.stage.weatherName ?? '';
+
     const heroPool = HERO_TRAIT_CONFIGS.filter(
       (t) => t.heroId && heroIds.has(t.heroId) && this.getTraitLevel(t.id) < t.maxStacks,
     );
-    const genericPool = GENERIC_TRAIT_CONFIGS.filter(
-      (t) => this.getTraitLevel(t.id) < t.maxStacks,
-    );
+    const supportPool: TraitConfig[] = [
+      ...GENERIC_TRAIT_CONFIGS,
+      ...WALL_TRAIT_CONFIGS,
+      ...BOND_TRAIT_CONFIGS.filter((t) => t.requiredFaction && activeFactions.has(t.requiredFaction)),
+    ].filter((t) => this.getTraitLevel(t.id) < t.maxStacks);
 
-    const picked: TraitConfig[] = [];
-    const usedIds = new Set<string>();
-
-    for (let slot = 0; slot < 3; slot++) {
-      const availHero = heroPool.filter((t) => !usedIds.has(t.id));
-      const availGen = genericPool.filter((t) => !usedIds.has(t.id));
-      // 80% 抽英雄专属词条，20% 抽通用兜底词条（城墙残血<60%提高兜底权重）
-      const preferGeneric = availHero.length === 0 || (availGen.length > 0 && this.rng.next() < (this.wallHp < this.wallMaxHp * 0.6 ? 0.3 : 0.2));
-      const source = preferGeneric ? availGen : availHero;
-      const item = this.rng.pickWeighted(source, (t) => t.weight);
-      if (item) {
-        picked.push(item);
-        usedIds.add(item.id);
-      }
-    }
-
-    // 检查当前阵容是否存在反应搭档
+    // 反应搭档与当前最高输出主力，用于推荐与权重加成
     const reactionHeroIds = new Set<string>();
     for (const [a, b] of REACTION_PAIRS) {
       if (heroIds.has(a) && heroIds.has(b)) {
@@ -1439,18 +1543,90 @@ export class BattleWorld {
         reactionHeroIds.add(b);
       }
     }
+    const topDpsHeroId = this.getDpsLeaderboard()[0]?.heroId;
 
+    const getRecommendInfo = (t: TraitConfig): { rec: boolean; reason: string } => {
+      if (t.heroId && reactionHeroIds.has(t.heroId) && t.color !== 'green') {
+        return { rec: true, reason: '反应联动' };
+      }
+      if (t.color === 'purple') {
+        return { rec: true, reason: '羁绊共鸣' };
+      }
+      if (t.heroId && t.heroId === topDpsHeroId && t.color === 'red') {
+        return { rec: true, reason: '主C必杀' };
+      }
+      if (weatherName && t.weatherTags?.includes(weatherName)) {
+        return { rec: true, reason: '天时契合' };
+      }
+      if (t.color === 'red') {
+        return { rec: true, reason: '必杀质变' };
+      }
+      return { rec: false, reason: '' };
+    };
+
+    const calcWeight = (t: TraitConfig): number => {
+      const rec = getRecommendInfo(t).rec;
+      const matchWeather = Boolean(weatherName && t.weatherTags?.includes(weatherName));
+      return t.weight * (rec ? 1.5 : 1.0) * (matchWeather ? 1.3 : 1.0);
+    };
+
+    const slots: Array<TraitConfig | null> = [null, null, null];
+    const usedIds = new Set<string>();
+    const usedHeroColor = new Set<string>();
+
+    if (lockedSlot !== null && lockedOffer && lockedSlot >= 0 && lockedSlot < 3) {
+      slots[lockedSlot] = lockedOffer.trait;
+      usedIds.add(lockedOffer.trait.id);
+      if (lockedOffer.trait.heroId) {
+        usedHeroColor.add(`${lockedOffer.trait.heroId}:${lockedOffer.trait.color}`);
+      }
+    }
+
+    const canPick = (t: TraitConfig): boolean => {
+      if (usedIds.has(t.id)) return false;
+      if (t.heroId && usedHeroColor.has(`${t.heroId}:${t.color}`)) return false;
+      return true;
+    };
+
+    const hasHeroCard = () => slots.some((s) => Boolean(s?.heroId));
+
+    for (let i = 0; i < 3; i++) {
+      if (slots[i]) continue;
+      const availHero = heroPool.filter(canPick);
+      const availSupport = supportPool.filter(canPick);
+
+      // 硬约束 1：若前面尚未有上阵英雄卡，且这是最后一个空槽，则强制从英雄池抽取
+      const remainingEmpty = slots.filter((s, idx) => idx >= i && !s).length;
+      const mustPickHero = !hasHeroCard() && remainingEmpty === 1 && availHero.length > 0;
+
+      const supportChance = this.wallHp < this.wallMaxHp * 0.6 ? 0.35 : 0.25;
+      const pickSupport = !mustPickHero && (availHero.length === 0 || (availSupport.length > 0 && this.rng.next() < supportChance));
+      const pool = pickSupport ? availSupport : availHero.length > 0 ? availHero : availSupport;
+      const item = this.rng.pickWeighted(pool, calcWeight);
+      if (item) {
+        slots[i] = item;
+        usedIds.add(item.id);
+        if (item.heroId) usedHeroColor.add(`${item.heroId}:${item.color}`);
+      }
+    }
+
+    const picked = slots.filter((s): s is TraitConfig => Boolean(s));
     let hasRec = false;
     return picked.map((t, idx) => {
+      if (lockedOffer && t.id === lockedOffer.trait.id) {
+        if (lockedOffer.recommended) hasRec = true;
+        return { ...lockedOffer, currentStacks: this.getTraitLevel(t.id) };
+      }
+      const info = getRecommendInfo(t);
       let rec = false;
       let reason = '';
       if (!hasRec) {
-        if (t.heroId && reactionHeroIds.has(t.heroId) && t.color !== 'green') {
-          rec = true; reason = '反应联动';
-        } else if (t.color === 'red') {
-          rec = true; reason = '必杀质变';
+        if (info.rec) {
+          rec = true;
+          reason = info.reason;
         } else if (idx === picked.length - 1) {
-          rec = true; reason = '推荐强化';
+          rec = true;
+          reason = '推荐强化';
         }
         if (rec) hasRec = true;
       }
@@ -1467,11 +1643,19 @@ export class BattleWorld {
     const genCritRate = this.getTraitLevel('gen_team_crit') * 0.08;
     const genCritDmg = this.getTraitLevel('gen_team_crit') * 0.15;
     const genCd = this.getTraitLevel('gen_team_cd') * 0.08;
+    const bondImmortalLv = this.getTraitLevel('bond_immortal_plus');
+    const bondDemonLv = this.getTraitLevel('bond_demon_plus');
+    const bondGeneralLv = this.getTraitLevel('bond_general_plus');
+    const bondStrategistLv = this.getTraitLevel('bond_strategist_plus');
 
     for (const h of this.heroes) {
       const id = h.config.id;
+      const fac = h.config.faction;
       let extraCrit = this.bonds.generalCritRate + genCritRate;
       let extraCritDmg = this.bonds.generalCritDmg + genCritDmg;
+      if (fac === 'general' && bondGeneralLv > 0) {
+        extraCritDmg += bondGeneralLv * 0.2;
+      }
 
       if (id === 'guanyu') {
         const gLv = this.getTraitLevel('g_guanyu');
@@ -1486,8 +1670,19 @@ export class BattleWorld {
       h.critRate = Math.min(0.75, h.config.critRate + extraCrit);
       h.critDmg = h.config.critDmg + extraCritDmg;
 
-      // 冷却计算：仙神羁绊 + 通用减 CD + 专属蓝 Lv3 固定减 CD
-      let skillCd = h.config.activeSkill.cooldown * (1 - Math.min(0.5, this.bonds.immortalSkillCdReduce + genCd));
+      // 阵营羁绊紫卡攻击加成
+      let bondAtkBonus = 0;
+      if (fac === 'immortal' && bondImmortalLv > 0) bondAtkBonus = bondImmortalLv * 0.18;
+      else if (fac === 'demon' && bondDemonLv > 0) bondAtkBonus = bondDemonLv * 0.18;
+      else if (fac === 'general' && bondGeneralLv > 0) bondAtkBonus = bondGeneralLv * 0.18;
+      else if (fac === 'strategist' && bondStrategistLv > 0) bondAtkBonus = bondStrategistLv * 0.18;
+      h.finalAtk = Math.round(h.baseAtk * (1 + bondAtkBonus));
+
+      // 冷却计算：仙神羁绊 + 通用减 CD + 羁绊紫卡减 CD + 专属蓝 Lv3 固定减 CD
+      const facCdBonus =
+        (fac === 'immortal' ? bondImmortalLv * 0.05 : 0) +
+        (fac === 'strategist' ? bondStrategistLv * 0.06 : 0);
+      let skillCd = h.config.activeSkill.cooldown * (1 - Math.min(0.55, this.bonds.immortalSkillCdReduce + genCd + facCdBonus));
       const bLv = this.getTraitLevel(`b_${id}`);
       if (bLv >= 3) {
         if (['wukong', 'nezha', 'daji', 'niumowang', 'panguan', 'mulan', 'zhuge', 'libai'].includes(id)) {
@@ -1500,7 +1695,7 @@ export class BattleWorld {
       }
       h.skillCooldownMax = Math.max(1.8, skillCd);
 
-      const ultCd = h.config.ultimate.cooldown * (1 - Math.min(0.5, this.bonds.immortalUltCdReduce + genCd));
+      const ultCd = h.config.ultimate.cooldown * (1 - Math.min(0.55, this.bonds.immortalUltCdReduce + genCd + facCdBonus));
       h.ultCooldownMax = Math.max(5.0, ultCd);
     }
   }

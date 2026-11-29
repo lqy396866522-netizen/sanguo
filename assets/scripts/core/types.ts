@@ -19,7 +19,7 @@ export type HeroRole =
 export type RangeTier = 'short' | 'mid_short' | 'mid' | 'mid_long' | 'long' | 'ultra_long';
 export type CastVisualType = 'beam' | 'projectile' | 'aura';
 
-export type TraitColor = 'green' | 'blue' | 'red';
+export type TraitColor = 'green' | 'blue' | 'red' | 'yellow' | 'purple' | 'white';
 export type SkillEffectKind =
   | 'projectile'
   | 'aoe_blast'
@@ -103,7 +103,7 @@ export interface HeroConfig {
   ultimate: SkillSpec;
 }
 
-/** 词条效果（支持 48 张英雄专属 3 级线 + 5 张通用兜底词条） */
+/** 词条效果（支持 48 张英雄专属 3 级线 + 5 张通用兜底词条 + 4 城墙 + 4 阵营羁绊） */
 export interface TraitConfig {
   id: string;
   name: string;
@@ -113,6 +113,8 @@ export interface TraitConfig {
   maxStacks: number;
   heroId?: string;           // 绑定特定英雄（48张专属词条）
   isGeneric?: boolean;       // 5 张通用兜底词条
+  requiredFaction?: FactionId; // 紫色羁绊词条所需激活阵营
+  weatherTags?: string[];    // 匹配的天时名称（命中时权重 ×1.3）
   weight: number;
 }
 

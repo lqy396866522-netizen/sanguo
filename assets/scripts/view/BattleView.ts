@@ -1,4 +1,5 @@
 import { Component, Graphics, Label, Node, Sprite, SpriteFrame, UITransform, Vec3, _decorator } from 'cc';
+import { showRewardedVideo } from '../core/AdService.ts';
 import {
   calcBattleStars,
   canOfferBattleRevive,
@@ -36,6 +37,7 @@ import {
 import { parseSheetSpec, sliceTextureFrames, SpriteSheetPlayer } from './SpriteSheetPlayer';
 import {
   attachShineSweep,
+  bindThrottleClick,
   createButton,
   createLabel,
   createNode,
@@ -43,6 +45,7 @@ import {
   formatNum,
   hexColor,
   RARITY_COLORS,
+  showToast,
   TRAIT_COLORS,
 } from './UIKit';
 
@@ -121,6 +124,9 @@ export class BattleView extends Component {
   private speedMult = 1;
   private paused = false;
   private showDpsPanel = true;
+  private autoPerk = false;
+  private autoBtnNode!: Node;
+  private perkAutoTimer: ReturnType<typeof setInterval> | null = null;
 
   // 长按查射程状态
   private holdingSlot = -1;
@@ -174,6 +180,8 @@ export class BattleView extends Component {
       this.navCb = onExitOrNav;
     }
     const wall = store.getWallStats();
+    this.autoPerk = Boolean(store.data.settings?.autoPerk);
+    const autoUltInit = store.data.settings?.autoUlt ?? store.data.settings?.autoBattle ?? true;
     this.world = new BattleWorld({
       stageId,
       teamSaves: store.getTeamHeroSaves(),
@@ -181,7 +189,7 @@ export class BattleView extends Component {
       wallMaxHp: wall.maxHp,
       wallDamageReduce: wall.damageReduce,
       heroAtkCalculator: calcHeroAtk,
-      autoUlt: store.data.settings?.autoBattle ?? true,
+      autoUlt: autoUltInit,
     });
 
     FloatText.warmup(24);
@@ -349,13 +357,40 @@ export class BattleView extends Component {
       this.lblDpsBody.node.parent!.active = this.showDpsPanel;
     }, 18);
 
-    const autoBtn = createButton('自动:开', 76, 46, '#15803D', '#86EFAC', leftBar, 0, -24, () => {
-      const next = !this.world.autoUlt;
+    this.autoBtnNode = createNode('AutoBtn', 76, 46, leftBar, 0, -24);
+    this.lblAuto = createLabel('自动:开', 15, '#FFFFFF', this.autoBtnNode, 0, 0, 72);
+    this.refreshAutoBtnVisual();
+
+    let autoLongTimer: ReturnType<typeof setTimeout> | null = null;
+    let autoLongTriggered = false;
+    const clearAutoLong = () => {
+      if (autoLongTimer) {
+        clearTimeout(autoLongTimer);
+        autoLongTimer = null;
+      }
+    };
+    this.autoBtnNode.on(Node.EventType.TOUCH_START, () => {
+      autoLongTriggered = false;
+      clearAutoLong();
+      autoLongTimer = setTimeout(() => {
+        autoLongTriggered = true;
+        AudioManager.inst.playSfx('sfx_click', 0.7);
+        this.showAutoConfigOverlay();
+      }, 500);
+    });
+    this.autoBtnNode.on(Node.EventType.TOUCH_END, () => {
+      clearAutoLong();
+      if (autoLongTriggered) return;
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      const anyOn = this.autoPerk || this.world.autoUlt;
+      const next = !anyOn;
+      this.autoPerk = next;
       this.world.setAutoUlt(next);
-      this.lblAuto.string = next ? '自动:开' : '手动大';
-      drawBox(autoBtn, 76, 46, next ? '#15803D' : '#92400E', 18, next ? '#86EFAC' : '#FDE047', 2.5);
-    }, 16);
-    this.lblAuto = autoBtn.getComponentInChildren(Label)!;
+      this.store.setBattleAutoConfig(this.autoPerk, this.world.autoUlt);
+      this.refreshAutoBtnVisual();
+      showToast(this.modalLayer, next ? '已开启：自动选词条 + 自动大招（长按可分项配置）' : '已切换为全手动模式（长按可分项配置）');
+    });
+    this.autoBtnNode.on(Node.EventType.TOUCH_CANCEL, clearAutoLong);
 
     createButton('暂停', 76, 46, '#334155', '#94A3B8', leftBar, 0, -84, () => {
       this.paused = !this.paused;
@@ -793,50 +828,304 @@ export class BattleView extends Component {
       : list.slice(0, 9).map((t) => `· ${t.trait.name} Lv.${t.stacks}`).join('\n');
   }
 
-  private showTraitModal(level: number, offers: TraitOffer[]): void {
-    this.modalLayer.removeAllChildren();
-    const mask = createNode('TraitMask', 750, 1334, this.modalLayer, 0, 0);
-    drawBox(mask, 750, 1334, '#020617', 0, undefined, 0, 210);
+  protected onDestroy(): void {
+    this.clearPerkAutoTimer();
+  }
 
-    createLabel(`升级至 Lv.${level}！选择一项强化词条`, 32, '#FDE047', mask, 0, 390);
-    createLabel('🟢 普攻强化   🔵 技能天赋   🔴 必杀蜕变', 20, '#CBD5E1', mask, 0, 342);
+  private clearPerkAutoTimer(): void {
+    if (this.perkAutoTimer) {
+      clearInterval(this.perkAutoTimer);
+      this.perkAutoTimer = null;
+    }
+  }
 
-    offers.forEach((offer, idx) => {
-      const style = TRAIT_COLORS[offer.trait.color];
-      const y = 175 - idx * 215;
-      const card = createNode(`Offer_${idx}`, 620, 188, mask, 0, y);
-      drawBox(card, 620, 188, style.bg, 18, style.border, 3);
-      if (offer.trait.color === 'red' || offer.recommended) {
-        attachShineSweep(card, 620, 188, 2.2);
-      }
+  private refreshAutoBtnVisual(): void {
+    if (!this.autoBtnNode || !this.autoBtnNode.isValid) return;
+    const both = this.autoPerk && this.world.autoUlt;
+    const onlyUlt = !this.autoPerk && this.world.autoUlt;
+    const onlyPerk = this.autoPerk && !this.world.autoUlt;
+    this.lblAuto.string = both ? '全自动' : onlyUlt ? '自动大' : onlyPerk ? '自动词' : '手动';
+    const bg = both ? '#15803D' : onlyUlt || onlyPerk ? '#0284C7' : '#92400E';
+    const border = both ? '#86EFAC' : onlyUlt || onlyPerk ? '#7DD3FC' : '#FDE047';
+    drawBox(this.autoBtnNode, 76, 46, bg, 18, border, 2.5);
+  }
 
-      const heroTag = offer.trait.heroId ? (HERO_MAP[offer.trait.heroId]?.name ?? '') : '全队通用';
-      const lvArrow = `Lv.${offer.currentStacks} → Lv.${offer.currentStacks + 1}`;
-      createLabel(
-        `[${heroTag}] ${offer.trait.name}  (${lvArrow})`,
-        24,
-        style.border,
-        card,
-        -26,
-        46,
-        540,
-        Label.HorizontalAlign.LEFT,
-      );
-      if (offer.recommended) {
-        const rec = createNode('RecBadge', 108, 34, card, 236, 56);
-        drawBox(rec, 108, 34, '#F59E0B', 10);
-        createLabel(offer.recommendReason || '推荐', 16, '#0F172A', rec, 0, 0);
-      }
-      const nextDesc = offer.trait.levelDescs[offer.currentStacks] ?? offer.trait.desc;
-      createLabel(nextDesc, 21, '#F8FAFC', card, 0, -18, 560, Label.HorizontalAlign.LEFT);
+  /** 长按【自动】0.5s 弹出独立分项配置浮层 */
+  private showAutoConfigOverlay(): void {
+    const prevPaused = this.paused;
+    this.paused = true;
 
-      card.on(Node.EventType.TOUCH_END, () => {
-        AudioManager.inst.playSfx('sfx_card', 0.8);
-        this.modalLayer.removeAllChildren();
-        this.world.chooseTrait(offer.trait.id);
-        this.refreshHud();
-      });
+    const mask = createNode('AutoCfgMask', 750, 1334, this.modalLayer, 0, 0);
+    drawBox(mask, 750, 1334, '#020617', 0, undefined, 0, 180);
+    const close = () => {
+      if (mask.isValid) mask.destroy();
+      this.paused = prevPaused;
+    };
+    mask.on(Node.EventType.TOUCH_END, close);
+
+    const panel = createNode('AutoCfgPanel', 540, 380, mask, 0, 20);
+    drawBox(panel, 540, 380, '#2B1B12', 18, '#D4A36A', 3, 250);
+    panel.on(Node.EventType.TOUCH_END, (e: { propagationStopped: boolean }) => {
+      e.propagationStopped = true;
     });
+
+    createLabel('自动战斗分项配置', 28, '#FEF08A', panel, 0, 136, 460, Label.HorizontalAlign.CENTER, '#2B1408', 3, true);
+
+    const body = createNode('Body', 500, 220, panel, 0, -10);
+    const renderRows = () => {
+      body.removeAllChildren();
+      const rows = [
+        {
+          label: '自动选词条（2秒后选推荐）',
+          val: this.autoPerk,
+          onToggle: () => {
+            this.autoPerk = !this.autoPerk;
+            this.store.setBattleAutoConfig(this.autoPerk, this.world.autoUlt);
+            this.refreshAutoBtnVisual();
+            renderRows();
+          },
+        },
+        {
+          label: '自动释放英雄大招',
+          val: this.world.autoUlt,
+          onToggle: () => {
+            this.world.setAutoUlt(!this.world.autoUlt);
+            this.store.setBattleAutoConfig(this.autoPerk, this.world.autoUlt);
+            this.refreshAutoBtnVisual();
+            renderRows();
+          },
+        },
+      ];
+      rows.forEach((r, idx) => {
+        const y = 46 - idx * 88;
+        const row = createNode(`Row_${idx}`, 480, 72, body, 0, y);
+        drawBox(row, 480, 72, '#3B2518', 12, '#8C6239', 1.5);
+        createLabel(r.label, 20, '#F8FAFC', row, -66, 0, 320, Label.HorizontalAlign.LEFT);
+        createButton(r.val ? '已开启' : '已关闭', 110, 44, r.val ? '#15803D' : '#475569', '#FFFFFF', row, 166, 0, () => {
+          AudioManager.inst.playSfx('sfx_click', 0.7);
+          r.onToggle();
+        }, 18);
+      });
+    };
+    renderRows();
+
+    createButton('完成并返回战斗', 240, 56, '#D97706', '#FFFFFF', panel, 0, -142, () => {
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      close();
+    }, 20);
+  }
+
+  private showTraitModal(level: number, initialOffers: TraitOffer[]): void {
+    this.clearPerkAutoTimer();
+    let currentOffers = initialOffers;
+    let lockedIndex: number | null = null;
+    let autoCanceled = !this.autoPerk;
+    let autoRemain = 2;
+
+    const renderModal = () => {
+      this.clearPerkAutoTimer();
+      this.modalLayer.removeAllChildren();
+      const mask = createNode('TraitMask', 750, 1334, this.modalLayer, 0, 0);
+      drawBox(mask, 750, 1334, '#020617', 0, undefined, 0, 215);
+
+      createLabel(`主公升级至 Lv.${level}！选择一项强化词条`, 30, '#FDE047', mask, 0, 470);
+      const lblSub = createLabel(
+        !autoCanceled
+          ? `自动选词条：${autoRemain} 秒后自动选择推荐项（点击任意按钮立即取消）`
+          : '🟢普攻  🔵技能  🔴必杀  🟡全队  🟣羁绊  ⚪城墙',
+        18,
+        !autoCanceled ? '#86EFAC' : '#CBD5E1',
+        mask,
+        0,
+        422,
+        660,
+      );
+
+      const cancelAuto = () => {
+        if (!autoCanceled) {
+          autoCanceled = true;
+          this.clearPerkAutoTimer();
+          if (lblSub.isValid) {
+            lblSub.string = '已切换为手动选择（🟢普攻 🔵技能 🔴必杀 🟡全队 🟣羁绊 ⚪城墙）';
+          }
+        }
+      };
+
+      currentOffers.forEach((offer, idx) => {
+        const style = TRAIT_COLORS[offer.trait.color];
+        const y = 248 - idx * 214;
+        const isLocked = lockedIndex === idx;
+        const card = createNode(`Offer_${idx}`, 636, 190, mask, 0, y);
+        drawBox(card, 636, 190, style.bg, 18, isLocked ? '#FACC15' : style.border, isLocked ? 4 : 3);
+        if (offer.trait.color === 'red' || offer.recommended) {
+          attachShineSweep(card, 636, 190, 2.2);
+        }
+
+        // 左上角单卡锁定开关
+        const lockBtn = createNode(`Lock_${idx}`, 74, 34, card, -264, 62);
+        drawBox(lockBtn, 74, 34, isLocked ? '#CA8A04' : '#334155', 10, isLocked ? '#FEF08A' : '#64748B', 1.5);
+        createLabel(isLocked ? '已锁' : '锁定', 15, '#FFFFFF', lockBtn, 0, 0, 70);
+        lockBtn.on(Node.EventType.TOUCH_END, (e: { propagationStopped: boolean }) => {
+          e.propagationStopped = true;
+          AudioManager.inst.playSfx('sfx_click', 0.7);
+          cancelAuto();
+          lockedIndex = isLocked ? null : idx;
+          renderModal();
+        });
+
+        // 6 色分类角标
+        const catTag = createNode('CatTag', 96, 30, card, -166, 62);
+        drawBox(catTag, 96, 30, style.badge, 8);
+        createLabel(style.label, 15, '#FFFFFF', catTag, 0, 0, 90);
+
+        const heroTag = offer.trait.heroId
+          ? (HERO_MAP[offer.trait.heroId]?.name ?? '')
+          : offer.trait.requiredFaction
+            ? '阵营羁绊'
+            : offer.trait.color === 'white'
+              ? '城墙防御'
+              : '全队通用';
+        const lvArrow = `Lv.${offer.currentStacks} → Lv.${offer.currentStacks + 1}`;
+        createLabel(
+          `[${heroTag}] ${offer.trait.name} (${lvArrow})`,
+          22,
+          style.border,
+          card,
+          -20,
+          16,
+          560,
+          Label.HorizontalAlign.LEFT,
+        );
+
+        if (offer.recommended) {
+          const rec = createNode('RecBadge', 112, 32, card, 242, 62);
+          drawBox(rec, 112, 32, '#F59E0B', 10);
+          createLabel(offer.recommendReason || '推荐', 16, '#0F172A', rec, 0, 0);
+        }
+
+        const nextDesc = offer.trait.levelDescs[offer.currentStacks] ?? offer.trait.desc;
+        createLabel(nextDesc, 20, '#F8FAFC', card, 0, -40, 580, Label.HorizontalAlign.LEFT);
+
+        bindThrottleClick(card, () => {
+          cancelAuto();
+          AudioManager.inst.playSfx('sfx_card', 0.8);
+          this.modalLayer.removeAllChildren();
+          this.world.chooseTrait(offer.trait.id);
+          this.refreshHud();
+        });
+      });
+
+      // 底部操作栏：【刷新】与【全都要】
+      const bottomY = -362;
+      const freeLeft = this.world.perkFreeRefreshLeft;
+      const adLeft = this.world.perkAdRefreshLeft;
+      const canFree = freeLeft > 0;
+      const canAdRefresh = !canFree && this.world.allowAdPerkActions && adLeft > 0;
+      const refreshLabel = canFree
+        ? `免费刷新 (${freeLeft})`
+        : canAdRefresh
+          ? `广告刷新 (剩${adLeft}/2)`
+          : '刷新已用完';
+
+      createButton(
+        refreshLabel,
+        286,
+        66,
+        canFree ? '#0284C7' : canAdRefresh ? '#15803D' : '#546E7A',
+        '#FFFFFF',
+        mask,
+        -160,
+        bottomY,
+        () => {
+          cancelAuto();
+          if (canFree) {
+            const res = this.world.refreshPendingOffers(lockedIndex, 'free');
+            if (res.ok) {
+              currentOffers = res.offers;
+              renderModal();
+            }
+          } else if (canAdRefresh) {
+            void showRewardedVideo('perk_refresh').then((adRes) => {
+              if (!mask.isValid) return;
+              if (!adRes.completed) {
+                showToast(this.modalLayer, adRes.reason ?? '广告未播放完成，未消耗次数');
+                return;
+              }
+              const res = this.world.refreshPendingOffers(lockedIndex, 'ad');
+              if (res.ok) {
+                currentOffers = res.offers;
+                renderModal();
+              }
+            });
+          } else {
+            showToast(this.modalLayer, '本局刷新次数已用完');
+          }
+        },
+        21,
+      );
+
+      if (this.world.allowAdPerkActions) {
+        const canTakeAll = !this.world.perkTakeAllUsed;
+        createButton(
+          canTakeAll ? '看广告全都要 (限1次)' : '全都要已使用',
+          286,
+          66,
+          canTakeAll ? '#D97706' : '#546E7A',
+          '#FFFFFF',
+          mask,
+          160,
+          bottomY,
+          () => {
+            cancelAuto();
+            if (!canTakeAll) {
+              showToast(this.modalLayer, '本局【全都要】已使用');
+              return;
+            }
+            void showRewardedVideo('perk_take_all').then((adRes) => {
+              if (!mask.isValid) return;
+              if (!adRes.completed) {
+                showToast(this.modalLayer, adRes.reason ?? '广告未播放完成，未消耗次数');
+                return;
+              }
+              const res = this.world.takeAllPendingTraits();
+              if (res.ok) {
+                AudioManager.inst.playSfx('sfx_levelup', 0.9);
+                this.modalLayer.removeAllChildren();
+                this.refreshHud();
+              }
+            });
+          },
+          21,
+        );
+      }
+
+      // 若开启自动选词条，启动 2 秒倒计时
+      if (!autoCanceled) {
+        this.perkAutoTimer = setInterval(() => {
+          if (autoCanceled || !mask.isValid) {
+            this.clearPerkAutoTimer();
+            return;
+          }
+          autoRemain -= 1;
+          if (autoRemain > 0) {
+            if (lblSub.isValid) {
+              lblSub.string = `自动选词条：${autoRemain} 秒后自动选择推荐项（点击任意按钮立即取消）`;
+            }
+            return;
+          }
+          this.clearPerkAutoTimer();
+          const picked = currentOffers.find((o) => o.recommended) ?? currentOffers[0];
+          if (picked && mask.isValid) {
+            AudioManager.inst.playSfx('sfx_card', 0.8);
+            this.modalLayer.removeAllChildren();
+            this.world.chooseTrait(picked.trait.id);
+            this.refreshHud();
+          }
+        }, 1000);
+      }
+    };
+
+    renderModal();
   }
 
   private showEndModal(victory: boolean): void {

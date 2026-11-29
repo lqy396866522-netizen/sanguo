@@ -5,13 +5,21 @@
  * - 铁律：广告加载失败或中途关闭，严禁发放奖励、严禁扣除每日次数
  */
 
-export type AdSceneKey = 'battle_revive' | 'battle_double' | 'daily_share' | 'idle_fast';
+export type AdSceneKey =
+  | 'battle_revive'
+  | 'battle_double'
+  | 'daily_share'
+  | 'idle_fast'
+  | 'perk_refresh'
+  | 'perk_take_all';
 
 export const AD_DAILY_LIMITS: Record<AdSceneKey, number> = {
   battle_revive: 999, // 复活按每局限 1 次控制，不设每日硬上限
   battle_double: 5,
   daily_share: 1,
   idle_fast: 3,
+  perk_refresh: 999,  // 词条刷新按每局限 2 次广告控制
+  perk_take_all: 999, // 词条全都要按每局限 1 次控制
 };
 
 export interface AdResult {
