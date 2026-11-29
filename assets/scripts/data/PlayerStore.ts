@@ -1,8 +1,17 @@
+import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { evaluateTeamBonds } from '../core/meta/BondSystem.ts';
 import { computeBestLineup } from '../core/meta/FormationAdvisor.ts';
-import { performGacha } from '../core/meta/GachaSystem.ts';
+import {
+  buyFactionShopItem,
+  claimGachaLevelReward,
+  claimGachaMilestone,
+  ensureGachaSave,
+  performGacha,
+  performGachaV1,
+  setGachaDestinyHero,
+} from '../core/meta/GachaSystem.ts';
 import {
   calcHeroAtk,
   calcHeroPower,
@@ -295,9 +304,47 @@ export class PlayerStore {
     this.persist(false);
   }
 
-  /** 抽卡（1 抽或 10 连，关键操作同步立即落盘） */
+  /** 抽卡（旧版兼容入口，同步立即落盘） */
   pullGacha(count: 1 | 10, rng?: SeededRng): { ok: boolean; reason?: string; items: GachaPullItem[] } {
     const res = performGacha(this.state, count, rng ?? new SeededRng());
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** V1 招贤抽卡（4 阵营池/高级池/新手池，原子扣费转化 + 立即 flush 防切后台丢卡） */
+  pullGachaV1(poolId: GachaPoolId, count: 1 | 10, rng?: SeededRng, nowMs: number = TimeService.now()) {
+    const res = performGachaV1(this.state, this.resources, poolId, count, rng ?? new SeededRng(), nowMs);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  setGachaDestiny(poolId: GachaPoolId, heroId: string) {
+    const res = setGachaDestinyHero(this.state, poolId, heroId);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  setGachaSkipAnim(skip: boolean): void {
+    const g = ensureGachaSave(this.state);
+    if (g.skipAnim === skip) return;
+    g.skipAnim = skip;
+    this.persist(false);
+  }
+
+  claimGachaMilestone(pulls: number) {
+    const res = claimGachaMilestone(this.state, this.resources, pulls);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  claimGachaLevelReward(level: number) {
+    const res = claimGachaLevelReward(this.state, this.resources, level);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  buyFactionShopItem(itemId: string, nowMs: number = TimeService.now()) {
+    const res = buyFactionShopItem(this.state, this.resources, itemId, nowMs);
     if (res.ok) this.persist(true);
     return res;
   }

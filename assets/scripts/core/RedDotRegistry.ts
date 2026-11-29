@@ -1,3 +1,4 @@
+import { GACHA_LEVEL_REWARDS, GACHA_MILESTONE_REWARDS } from './configs/GachaConfigs.ts';
 import { HERO_MAP } from './configs/HeroConfigs.ts';
 import {
   calcWallStats,
@@ -185,15 +186,29 @@ export function createP0RedDotSystem(store: PlayerStore): {
       const total = store.data.gacha?.totalPulls ?? store.data.totalPulls ?? 0;
       const claimed = store.data.gacha?.milestoneClaimed ?? store.data.claimedMilestones ?? [];
       let count = 0;
-      for (const m of GACHA_MILESTONES) {
-        if (total >= m && !claimed.includes(m)) count += 1;
+      for (const m of GACHA_MILESTONE_REWARDS) {
+        if (total >= m.pulls && !claimed.includes(m.pulls)) count += 1;
       }
       return count;
     },
     ['gacha', 'store'],
   );
 
-  sys.registerParent('tab.gacha', ['tab.gacha.free', 'tab.gacha.token', 'tab.gacha.milestone']);
+  sys.registerLeaf(
+    'tab.gacha.level_reward',
+    () => {
+      const lv = store.data.gacha?.level ?? 1;
+      const claimed = store.data.gacha?.levelRewardClaimed ?? [];
+      let count = 0;
+      for (const r of GACHA_LEVEL_REWARDS) {
+        if (lv >= r.level && !claimed.includes(r.level)) count += 1;
+      }
+      return count;
+    },
+    ['gacha', 'store'],
+  );
+
+  sys.registerParent('tab.gacha', ['tab.gacha.free', 'tab.gacha.token', 'tab.gacha.milestone', 'tab.gacha.level_reward']);
 
   // ---------------- 城墙 Tab（通关 1-2 未解锁守卫） ----------------
   sys.registerLeaf(

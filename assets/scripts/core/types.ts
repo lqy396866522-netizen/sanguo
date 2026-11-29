@@ -201,10 +201,18 @@ export interface StageSaveData {
   repeatClearToday: number;
 }
 
+export interface GachaHistoryEntry {
+  heroId: string;
+  rarity: Rarity;
+  poolId: string;
+  ts: number;
+}
+
 export interface GachaPoolSaveState {
   pulls: number;
   sinceSSR: number;
   destinyHeroId?: string;
+  history?: GachaHistoryEntry[];
 }
 
 export interface GachaSaveData {
@@ -213,9 +221,12 @@ export interface GachaSaveData {
   totalPulls: number;
   freeUsedDayKey: number;
   skipAnim: boolean;
+  newbieUsed?: boolean;
   pools: Record<string, GachaPoolSaveState>;
   milestoneClaimed: number[];
   levelRewardClaimed: number[];
+  shopWeekKey?: number;
+  shopBought?: Record<string, number>;
 }
 
 export interface IdleSaveData {
@@ -333,6 +344,8 @@ export interface GachaPullItem {
   rarity: Rarity;
   isNew: boolean;
   shardsGained: number;
+  sealGained?: number;
+  anySoulGained?: number;
 }
 
 // ============================================================

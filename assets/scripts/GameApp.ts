@@ -328,7 +328,11 @@ export class GameApp extends Component {
         },
       });
     } else if (tab === 'gacha') {
-      this.activeView = new GachaView(this.pageLayer, this.store, toast);
+      this.activeView = new GachaView(this.pageLayer, this.store, {
+        onToast: toast,
+        modalQueue: this.modalQueue,
+        onOpenFormation: () => this.openFormation(),
+      });
     }
   }
 
