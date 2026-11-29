@@ -20,6 +20,7 @@ import { BagView } from './view/BagView';
 import { BattleView } from './view/BattleView';
 import { FormationView } from './view/FormationView';
 import { GachaView } from './view/GachaView';
+import { GuideOverlay, GuideTargetRegistry } from './view/GuideOverlay';
 import { HallView } from './view/HallView';
 import { HeroTeamView } from './view/HeroTeamView';
 import { ModalQueue } from './view/ModalQueue';
@@ -48,6 +49,7 @@ export class GameApp extends Component {
   private battleNode: Node | null = null;
   private modalLayer!: Node;
   private modalQueue!: ModalQueue;
+  private guideOverlay: GuideOverlay | null = null;
   private redDot!: RedDotSystem;
   private disposeRedDot: (() => void) | null = null;
   private unsubLifecycle: (() => void) | null = null;
@@ -79,6 +81,8 @@ export class GameApp extends Component {
     this.modalLayer = createNode('ModalLayer', DESIGN_W, DESIGN_H, this.node, 0, 0);
     this.toastLayer = createNode('ToastLayer', DESIGN_W, DESIGN_H, this.node, 0, 0);
     this.modalQueue = new ModalQueue(this.modalLayer, this.toastLayer, this.store);
+    this.store.syncGuideAutoHeal();
+    this.guideOverlay = new GuideOverlay(this.node, this.store, this.modalQueue);
 
     this.bindAppLifecycle();
 
@@ -97,6 +101,9 @@ export class GameApp extends Component {
   }
 
   protected onDestroy(): void {
+    this.guideOverlay?.destroy();
+    this.guideOverlay = null;
+    GuideTargetRegistry.clear();
     this.disposeRedDot?.();
     this.unsubLifecycle?.();
     if (this.visHandler && typeof document !== 'undefined') {
@@ -279,6 +286,8 @@ export class GameApp extends Component {
 
       // 绑定事件驱动红点（零轮询，销毁自动退订）
       attachRedDot(item, this.redDot, t.redDotPath, 38, 36, 24);
+      if (t.key === 'team') GuideTargetRegistry.register('tab_team', item);
+      else if (t.key === 'gacha') GuideTargetRegistry.register('tab_gacha', item);
 
       item.on(Node.EventType.TOUCH_END, () => {
         AudioManager.inst.playSfx('sfx_click', 0.7);

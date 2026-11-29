@@ -29,6 +29,7 @@ import {
 } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
+import { GuideTargetRegistry } from './GuideOverlay';
 import {
   showBattlePauseMenuPopup,
   showDetailedBattleStatsPopup,
@@ -1176,6 +1177,7 @@ export class BattleView extends Component {
         const y = 248 - idx * 214;
         const isLocked = lockedIndex === idx;
         const card = createNode(`Offer_${idx}`, 636, 190, mask, 0, y);
+        if (idx === 0) GuideTargetRegistry.register('perk_card_0', card);
         drawBox(card, 636, 190, style.bg, 18, isLocked ? '#FACC15' : style.border, isLocked ? 4 : 3);
         if (offer.trait.color === 'red' || offer.recommended) {
           attachShineSweep(card, 636, 190, 2.2);

@@ -41,6 +41,13 @@ import {
 } from '../core/meta/IdleSystem.ts';
 import type { PatrolEventConfig } from '../core/configs/IdleEventConfigs.ts';
 import {
+  advanceNewbieGuideStep,
+  getCurrentNewbieGuideStep,
+  isNewbieGuideFinished,
+  skipNewbieGuide as skipNewbieGuideCore,
+  syncNewbieGuideAutoHeal,
+} from '../core/meta/NewbieGuideManager.ts';
+import {
   calcPowerBreakdown,
   checkPreBattle as checkPreBattleCore,
   claimChapterChest as claimChapterChestCore,
@@ -1231,5 +1238,34 @@ export class PlayerStore {
     const res = useBagChest(this.state, this.resources, itemId, count, rng);
     if (res.ok) this.persist(true);
     return res;
+  }
+
+  /** M2-15 新手强引导：启动/切页自愈校验与老号豁免 */
+  syncGuideAutoHeal(): boolean {
+    const changed = syncNewbieGuideAutoHeal(this.state);
+    if (changed) this.persist(true);
+    return changed;
+  }
+
+  getCurrentGuideStep() {
+    return getCurrentNewbieGuideStep(this.state);
+  }
+
+  isGuideFinished(): boolean {
+    return isNewbieGuideFinished(this.state);
+  }
+
+  /** 单向推进强引导步骤并立即落盘 */
+  advanceGuideStep(expectedStep?: number): boolean {
+    const ok = advanceNewbieGuideStep(this.state, expectedStep);
+    if (ok) this.persist(true);
+    return ok;
+  }
+
+  /** 跳过新手强引导（置 999 并立即落盘） */
+  skipNewbieGuide(): boolean {
+    const ok = skipNewbieGuideCore(this.state);
+    if (ok) this.persist(true);
+    return ok;
   }
 }

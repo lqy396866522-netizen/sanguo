@@ -12,6 +12,7 @@ import type { PlayerStore } from '../data/PlayerStore.ts';
 import { BreathMode, ButtonFX, ConfettiLayer, IdleBreath } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
+import { GuideTargetRegistry } from './GuideOverlay';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
 import { showIdleRewardPopup } from './IdleRewardPopup';
 import type { ModalQueue } from './ModalQueue';
@@ -440,6 +441,7 @@ export class HallView {
     // 4. 线性主线引导任务条（配置驱动）
     if (guideTask) {
       const taskBar = createNode('GuideTaskBar', 520, 62, this.root, 0, -96);
+      GuideTargetRegistry.register('guide_task_bar', taskBar);
       taskBar.addComponent(ButtonFX);
       drawBox(
         taskBar,
@@ -680,6 +682,7 @@ export class HallView {
 
     // 正中央：超大鎏金祥云「挑 战」主按钮（接入战前 3 步检查）
     const startBtn = createNode('BtnChallenge', 386, 98, this.root, 0, actionY);
+    GuideTargetRegistry.register('btn_challenge', startBtn);
     startBtn.addComponent(ButtonFX);
     void ArtAssetManager.inst.applyToNode(startBtn, 'resources', 'art/hall/btn_challenge_main');
     createLabel('挑  战', 40, '#FFFFFF', startBtn, 0, 2, 280, Label.HorizontalAlign.CENTER, '#6B2F08', 4.5, true);
@@ -700,7 +703,7 @@ export class HallView {
     });
 
     // 右下：【布阵】快捷入口
-    createActivityButton(this.root, 290, actionY + 12, {
+    const formBtn = createActivityButton(this.root, 290, actionY + 12, {
       label: '布阵',
       shortTag: '阵',
       iconKey: 'func_formation',
@@ -708,6 +711,7 @@ export class HallView {
       size: 84,
       onClick: () => this.cb.onOpenTeam(),
     });
+    GuideTargetRegistry.register('btn_formation', formBtn);
   }
 
   destroy(): void {
