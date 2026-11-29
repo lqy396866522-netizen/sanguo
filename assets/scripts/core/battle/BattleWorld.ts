@@ -85,6 +85,11 @@ export class BattleWorld {
   wallMaxHp: number;
   wallShield = 0;
   readonly wallDamageReduce: number;
+  revived = false;
+
+  // 战局统计（用于结算诊断与战报）
+  killCount = 0;
+  controlAppliedCount = 0;
 
   // 局内升级与 48+5 混合词条
   battleLevel = 1;
@@ -216,6 +221,25 @@ export class BattleWorld {
         if (h.ultReady) this.executeHeroUltimate(h);
       }
     }
+  }
+
+  /**
+   * 广告复活（每局限 1 次）：
+   * 1. 恢复城墙 30% 最大血量
+   * 2. 全场敌怪（含 Boss）击退 220px 并强制眩晕 2.0s
+   * 3. 标记 revived = true（锁定本局最高 2 星），恢复 running 状态
+   */
+  reviveWall(): boolean {
+    if (this.revived || this.status !== 'defeat') return false;
+    this.revived = true;
+    this.wallHp = Math.max(1, Math.round(this.wallMaxHp * 0.3));
+    for (const enemy of this.enemies) {
+      enemy.y = Math.min(BATTLE_HEIGHT - 40, enemy.y + 220);
+      enemy.statuses.stun = { remaining: 2.0, value: 1, stacks: 1 };
+    }
+    this.status = 'running';
+    this.eventQueue.push({ type: 'wall_heal', amount: this.wallHp, shield: this.wallShield });
+    return true;
   }
 
   /** 主循环步进（秒） */
@@ -1127,6 +1151,7 @@ export class BattleWorld {
       const dur = duration + this.bonds.strategistControlDurBonus;
       enemy.stunImmuneUntil = this.elapsed + 4.0;
       enemy.statuses.stun = { remaining: dur, value: 1, stacks: 1 };
+      this.controlAppliedCount += 1;
       return;
     }
 
@@ -1135,6 +1160,7 @@ export class BattleWorld {
       const dur = duration + this.bonds.strategistControlDurBonus;
       enemy.freezeImmuneUntil = this.elapsed + 5.0;
       enemy.statuses.freeze = { remaining: dur, value: 1, stacks: 1 };
+      this.controlAppliedCount += 1;
       return;
     }
 
@@ -1147,6 +1173,7 @@ export class BattleWorld {
         value: Math.max(prev?.value ?? 0, val),
         stacks: 1,
       };
+      this.controlAppliedCount += 1;
       return;
     }
 
@@ -1330,6 +1357,7 @@ export class BattleWorld {
 
   private onEnemyKilled(enemy: EnemyRuntime, killer?: HeroRuntime): void {
     this.enemies = this.enemies.filter((x) => x.uid !== enemy.uid);
+    this.killCount += 1;
 
     // 白起被动「杀神」：击杀精英 / Boss 后，3s 内攻速 +40%
     if (killer && killer.config.id === 'baiqi' && (enemy.kind === 'elite' || enemy.kind === 'boss')) {

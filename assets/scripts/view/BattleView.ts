@@ -1,5 +1,11 @@
 import { Component, Graphics, Label, Node, Sprite, SpriteFrame, UITransform, Vec3, _decorator } from 'cc';
 import {
+  calcBattleStars,
+  canOfferBattleRevive,
+  diagnoseBattleDefeat,
+  type DiagnosisRoute,
+} from '../core/battle/BattleDiagnosis.ts';
+import {
   BATTLE_HEIGHT,
   BATTLE_WIDTH,
   BattleWorld,
@@ -22,6 +28,11 @@ import {
 } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
+import {
+  showDefeatDiagnosisPopup,
+  showReviveInterceptPopup,
+  showVictoryResultPopup,
+} from './BattleResultPopup';
 import { parseSheetSpec, sliceTextureFrames, SpriteSheetPlayer } from './SpriteSheetPlayer';
 import {
   attachShineSweep,
@@ -93,11 +104,19 @@ const STATUS_DOT_COLOR: Partial<Record<StatusKind, string>> = {
  * - 三段式施法归属感演出（英雄身前聚气球 + 从人物身上射出的激光/流星轨迹 + 目标点 12 帧专属爆发）
  * - 4 大反应醒目飘字 + 敌怪血条旁 9 状态徽章 + 48+5 分级词条弹窗
  */
+export interface BattleNavigationCallbacks {
+  onExit: () => void;
+  onReplay?: (stageId: number) => void;
+  onNextStage?: (nextStageId: number) => void;
+  onRoute?: (route: DiagnosisRoute) => void;
+}
+
 @ccclass('BattleView')
 export class BattleView extends Component {
   private store!: PlayerStore;
   private world!: BattleWorld;
   private onExit!: () => void;
+  private navCb?: BattleNavigationCallbacks;
 
   private speedMult = 1;
   private paused = false;
@@ -141,9 +160,19 @@ export class BattleView extends Component {
   private hudRefreshTimer = 0;
   private settled = false;
 
-  init(store: PlayerStore, stageId: number, onExit: () => void): void {
+  init(
+    store: PlayerStore,
+    stageId: number,
+    onExitOrNav: (() => void) | BattleNavigationCallbacks,
+  ): void {
     this.store = store;
-    this.onExit = onExit;
+    if (typeof onExitOrNav === 'function') {
+      this.onExit = onExitOrNav;
+      this.navCb = { onExit: onExitOrNav };
+    } else {
+      this.onExit = onExitOrNav.onExit;
+      this.navCb = onExitOrNav;
+    }
     const wall = store.getWallStats();
     this.world = new BattleWorld({
       stageId,
@@ -152,7 +181,7 @@ export class BattleView extends Component {
       wallMaxHp: wall.maxHp,
       wallDamageReduce: wall.damageReduce,
       heroAtkCalculator: calcHeroAtk,
-      autoUlt: true,
+      autoUlt: store.data.settings?.autoBattle ?? true,
     });
 
     FloatText.warmup(24);
@@ -811,56 +840,95 @@ export class BattleView extends Component {
   }
 
   private showEndModal(victory: boolean): void {
+    // 败北时先检测是否满足广告复活条件（Boss 关或第 5 波后，每局限 1 次）
+    if (
+      !victory &&
+      canOfferBattleRevive(this.world.stage.id, this.world.waveIndex + 1, this.world.revived)
+    ) {
+      showReviveInterceptPopup(
+        this.modalLayer,
+        this.world.stage.name,
+        this.world.waveIndex + 1,
+        this.world.totalWaves,
+        () => {
+          const revived = this.world.reviveWall();
+          if (revived) {
+            this.settled = false;
+            this.wallIsDamaged = false;
+            this.refreshHud();
+          } else {
+            this.finalizeBattleEnd(false);
+          }
+        },
+        () => {
+          this.finalizeBattleEnd(false);
+        },
+      );
+      return;
+    }
+
+    this.finalizeBattleEnd(victory);
+  }
+
+  private finalizeBattleEnd(victory: boolean): void {
+    const wallHpRatio = this.world.wallHp / Math.max(1, this.world.wallMaxHp);
+    const stars = calcBattleStars(victory, wallHpRatio, this.world.revived);
+    // 防掉单铁律：胜利瞬间立即入账 1 倍基础奖励与星级并 flushNow()
     const reward = this.store.settleBattle(
       this.world.stage.id,
       victory,
       this.world.waveIndex + 1,
       this.world.totalWaves,
+      (stars === 0 ? 1 : stars) as 1 | 2 | 3,
     );
     AudioManager.inst.playSfx(victory ? 'sfx_victory' : 'sfx_defeat', 0.9);
 
-    this.modalLayer.removeAllChildren();
-    const mask = createNode('EndMask', 750, 1334, this.modalLayer, 0, 0);
-    drawBox(mask, 750, 1334, '#020617', 0, undefined, 0, 220);
-
-    const box = createNode('EndBox', 620, 560, mask, 0, 20);
-    drawBox(box, 620, 560, '#172033', 24, victory ? '#F59E0B' : '#EF4444', 3);
-
-    createLabel(victory ? '守城大捷！' : '城墙失守', 42, victory ? '#FDE047' : '#FCA5A5', box, 0, 210);
-    createLabel(
-      `${this.world.stage.name} · 坚持至第 ${this.world.waveIndex + 1}/${this.world.totalWaves} 波`,
-      22,
-      '#CBD5E1',
-      box,
-      0,
-      152,
-    );
-
-    const rewardLines = [
-      `铜钱 +${formatNum(reward.gold)}`,
-      `经验丹 +${reward.expPill}`,
-      reward.stone > 0 ? `进阶石 +${reward.stone}` : '',
-      reward.gem > 0 ? `首通元宝 +${reward.gem}` : '',
-    ].filter(Boolean);
-    createLabel(`战利品：${rewardLines.join('   ')}`, 22, '#4ADE80', box, 0, 82, 560);
-
-    const mvp = this.world.getDpsLeaderboard()[0];
-    if (mvp) {
-      createLabel(
-        `本场 MVP：${mvp.name}（输出 ${formatNum(mvp.damage)} · 占比 ${(mvp.share * 100).toFixed(1)}%）`,
-        21,
-        '#FBBF24',
-        box,
-        0,
-        16,
-        560,
-      );
-    }
-
-    createButton('返回主城', 320, 76, '#D97706', '#FEF08A', box, 0, -165, () => this.onExit(), 26);
-
     if (victory) {
-      ConfettiLayer.burst(mask, new Vec3(0, 180, 0), 70);
+      showVictoryResultPopup(
+        this.modalLayer,
+        this.store,
+        this.world,
+        (stars === 0 ? 1 : stars) as 1 | 2 | 3,
+        reward,
+        {
+          onReturnHall: () => this.onExit(),
+          onReplay: () => {
+            if (this.navCb?.onReplay) this.navCb.onReplay(this.world.stage.id);
+            else this.onExit();
+          },
+          onNextStage: (nextStageId) => {
+            if (this.navCb?.onNextStage) this.navCb.onNextStage(nextStageId);
+            else this.onExit();
+          },
+        },
+      );
+      return;
     }
+
+    const suggestions = diagnoseBattleDefeat({
+      teamPower: this.store.getTeamPower(),
+      recommendedPower: this.world.stage.recommendedPower,
+      waveReached: this.world.waveIndex + 1,
+      totalWaves: this.world.totalWaves,
+      teamCount: this.store.data.team.length,
+      ownedHeroCount: Object.keys(this.store.data.heroes).length,
+      activeBondCount: this.store.getTeamBonds().activations.length,
+      controlAppliedCount: this.world.controlAppliedCount,
+      wallLevel: this.store.data.wallLevel,
+      canRecruit:
+        this.store.resources.get('recruit_token') > 0 || this.store.resources.get('gem') >= 150,
+    });
+
+    showDefeatDiagnosisPopup(this.modalLayer, this.world, reward, suggestions, {
+      onReturnHall: () => this.onExit(),
+      onReplay: () => {
+        if (this.navCb?.onReplay) this.navCb.onReplay(this.world.stage.id);
+        else this.onExit();
+      },
+      onRoute: (route) => {
+        if (this.navCb?.onRoute) this.navCb.onRoute(route);
+        else this.onExit();
+      },
+    });
   }
 }

@@ -1,3 +1,4 @@
+import { AD_DAILY_LIMITS, type AdSceneKey } from '../core/AdService.ts';
 import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
@@ -981,5 +982,74 @@ export class PlayerStore {
     const res = redeemGiftCodeCore(this.state, this.resources, rawCode);
     if (res.ok) this.persist(true);
     return res;
+  }
+
+  /** 获取某广告/分享场景今日已使用次数 */
+  getDailyAdUsed(scene: AdSceneKey): number {
+    return this.state.daily?.adCounts?.[scene] ?? 0;
+  }
+
+  private ensureDailyData(): NonNullable<PlayerSaveData['daily']> {
+    if (!this.state.daily) {
+      this.state.daily = {
+        dayKey: TimeService.getBeijingDayKey(),
+        resetAt: TimeService.now(),
+        adCounts: {},
+        skipConfirmKeys: [],
+      };
+    }
+    if (!this.state.daily.adCounts) this.state.daily.adCounts = {};
+    return this.state.daily;
+  }
+
+  /**
+   * 战斗胜利【双倍领取】补发（严格仅翻倍常规掉落：铜钱 / 粮草 / 将符；首通元宝绝不翻倍）
+   * 每日上限 5 次，调用前应确保激励视频已完整播放完成
+   */
+  claimBattleDoubleReward(regular: { gold: number; expPill: number; stone: number }): {
+    ok: boolean;
+    message: string;
+    added?: Record<string, number>;
+    remainToday: number;
+  } {
+    const limit = AD_DAILY_LIMITS.battle_double;
+    const daily = this.ensureDailyData();
+    const used = daily.adCounts.battle_double ?? 0;
+    if (used >= limit) {
+      return { ok: false, message: `今日双倍领取次数已用完（${limit}/${limit}）`, remainToday: 0 };
+    }
+
+    const added: Record<string, number> = {};
+    if (regular.gold > 0) added.coin = regular.gold;
+    if (regular.expPill > 0) added.food = regular.expPill;
+    if (regular.stone > 0) added.tier_token = regular.stone;
+
+    if (Object.keys(added).length === 0) {
+      return { ok: false, message: '无可翻倍的常规掉落', remainToday: limit - used };
+    }
+
+    daily.adCounts.battle_double = used + 1;
+    this.resources.add(added, 'battle_double_reward', true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: '双倍常规掉落补发成功！',
+      added,
+      remainToday: Math.max(0, limit - (used + 1)),
+    };
+  }
+
+  /** 三星通关每日首次分享奖励（招贤令 ×1，每日限 1 次） */
+  claimDailyShareReward(): { ok: boolean; message: string; granted: boolean } {
+    const limit = AD_DAILY_LIMITS.daily_share;
+    const daily = this.ensureDailyData();
+    const used = daily.adCounts.daily_share ?? 0;
+    if (used >= limit) {
+      return { ok: true, message: '战绩已分享（今日首享奖励已领取）', granted: false };
+    }
+    daily.adCounts.daily_share = used + 1;
+    this.resources.add({ recruit_token: 1 }, 'daily_share_victory', true);
+    this.persist(true);
+    return { ok: true, message: '分享成功！获得每日首享奖励：招贤令 ×1', granted: true };
   }
 }

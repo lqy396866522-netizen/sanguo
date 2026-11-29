@@ -371,6 +371,10 @@ export class GameApp extends Component {
   }
 
   private enterBattle(stageId: number): void {
+    if (this.battleNode) {
+      this.battleNode.destroy();
+      this.battleNode = null;
+    }
     this.activeView?.destroy();
     this.activeView = null;
     this.pageLayer.removeAllChildren();
@@ -378,7 +382,21 @@ export class GameApp extends Component {
 
     this.battleNode = createNode('BattleRoot', DESIGN_W, DESIGN_H, this.pageLayer, 0, 0);
     const bv = this.battleNode.addComponent(BattleView);
-    bv.init(this.store, stageId, () => this.exitBattle());
+    bv.init(this.store, stageId, {
+      onExit: () => this.exitBattle(),
+      onReplay: (sid) => this.enterBattle(sid),
+      onNextStage: (nextId) => {
+        this.store.selectStage(nextId);
+        this.enterBattle(nextId);
+      },
+      onRoute: (route) => {
+        this.exitBattle();
+        if (route === 'team') this.switchTab('team');
+        else if (route === 'formation') this.openFormation();
+        else if (route === 'gacha') this.switchTab('gacha');
+        else if (route === 'wall') this.switchTab('wall');
+      },
+    });
   }
 
   private exitBattle(): void {
