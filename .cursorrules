@@ -20,3 +20,7 @@
 - 禁止在同节点共存 `Graphics` 与 `Sprite`（使用 `ArtAssetManager.applyToNode`）。
 - 保留 `GameApp.ts` 底部 `Director.EVENT_AFTER_SCENE_LAUNCH` 动态挂载逻辑。
 - Windows PowerShell 环境，禁止使用 `grep -n`。
+
+## 3. 自动美术出图与小图标风格规范
+- 需要新美术资产时，直接使用 `tools/art/gpt-ge.config.json` 与 `node tools/art/batch_gpt_ge.mjs --queue <manifest.json>` 自动生图并做边缘去白底与尺寸压缩，无需让老板手工出图。
+- **小图标简化 Q 版铁律**：大幅减少复杂古风边框、繁复花纹与细碎装饰，提高 Q 版圆润可爱权重（chunky cute chibi silhouette, minimal flat cel-shading, bold smooth outline），确保缩小至 64px~128px 并排摆放时轮廓清晰、干净不显乱。

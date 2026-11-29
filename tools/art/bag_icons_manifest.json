@@ -1,0 +1,26 @@
+{
+  "sourceDoc": "docs/features/11_bag_system.md",
+  "items": [
+    {
+      "id": "bag_coin_pouch",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "bag_coin_pouch.png",
+      "aspectRatio": "1:1",
+      "prompt": "Super cute Q-version chibi mobile game small UI icon, ultra-simple chunky silhouette designed for high readability at 64px, minimal clean flat cel-shading, thick smooth dark brown outline, NO ornate borders, NO intricate patterns, NO filigree, centered single object isolated on pure solid white background, no text, no watermark, a plump cute red-and-gold round drawstring money pouch overflowing with 3 big shiny chunky gold coins"
+    },
+    {
+      "id": "bag_food_crate",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "bag_food_crate.png",
+      "aspectRatio": "1:1",
+      "prompt": "Super cute Q-version chibi mobile game small UI icon, ultra-simple chunky silhouette designed for high readability at 64px, minimal clean flat cel-shading, thick smooth dark brown outline, NO ornate borders, NO intricate patterns, NO filigree, centered single object isolated on pure solid white background, no text, no watermark, a cute chubby rounded light-wood supply basket overflowing with 3 big fluffy white steamed buns and a small green leaf"
+    },
+    {
+      "id": "bag_soul_chest",
+      "destDir": "assets/resources/art/icons",
+      "destFile": "bag_soul_chest.png",
+      "aspectRatio": "1:1",
+      "prompt": "Super cute Q-version chibi mobile game small UI icon, ultra-simple chunky silhouette designed for high readability at 64px, minimal clean flat cel-shading, thick smooth dark brown outline, NO ornate borders, NO intricate patterns, NO filigree, centered single object isolated on pure solid white background, no text, no watermark, a cute rounded purple-and-gold chibi treasure box slightly open with a big bright glowing cyan star gem floating out"
+    }
+  ]
+}
