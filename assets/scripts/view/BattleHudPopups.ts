@@ -235,7 +235,10 @@ export function showBattlePauseMenuPopup(
       createButton(on ? '开' : '关', 96, 36, on ? '#15803D' : '#475569', '#FFFFFF', row, 174, 0, () => {
         store.toggleSetting(it.key);
         if (it.key === 'music' || it.key === 'sfx') {
-          AudioManager.inst.setMuted(!store.data.settings?.music && !store.data.settings?.sfx);
+          AudioManager.inst.applySettings(
+            Boolean(store.data.settings?.music),
+            Boolean(store.data.settings?.sfx),
+          );
         }
         AudioManager.inst.playSfx('sfx_click', 0.65);
         renderSettings();

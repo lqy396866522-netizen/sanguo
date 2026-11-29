@@ -78,6 +78,10 @@ export class GameApp extends Component {
     this.redDot = rd.system;
     this.disposeRedDot = rd.dispose;
     AudioManager.inst.init(this.node);
+    AudioManager.inst.applySettings(
+      this.store.data.settings?.music !== false,
+      this.store.data.settings?.sfx !== false,
+    );
 
     const bg = createNode('AppBg', DESIGN_W, DESIGN_H, this.node, 0, 0);
     drawBox(bg, DESIGN_W, DESIGN_H, '#0B1120', 0);

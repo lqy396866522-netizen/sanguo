@@ -263,7 +263,10 @@ export function showPlayerInfoPopup(
         createButton(isOn ? '已开启' : '已关闭', 126, 48, isOn ? '#15803D' : '#475569', '#FFFFFF', row, 200, 0, () => {
           const next = store.toggleSetting(r.key);
           if (r.key === 'music' || r.key === 'sfx') {
-            AudioManager.inst.setMuted(!store.data.settings?.music && !store.data.settings?.sfx);
+            AudioManager.inst.applySettings(
+              Boolean(store.data.settings?.music),
+              Boolean(store.data.settings?.sfx),
+            );
           }
           AudioManager.inst.playSfx('sfx_click', 0.65);
           onToast(`${r.label}${next ? '已开启' : '已关闭'}`);

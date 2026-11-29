@@ -16,6 +16,27 @@ export class AudioManager {
   private loading = false;
   private currentBgm = '';
   muted = false;
+  bgmEnabled = true;
+  sfxEnabled = true;
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.applySettings(!muted, !muted);
+  }
+
+  applySettings(musicEnabled: boolean, sfxEnabled: boolean): void {
+    this.bgmEnabled = musicEnabled;
+    this.sfxEnabled = sfxEnabled;
+    this.muted = !musicEnabled && !sfxEnabled;
+    if (!this.bgmSource) return;
+    if (!musicEnabled) {
+      if (this.bgmSource.playing) {
+        this.bgmSource.stop();
+      }
+    } else if (this.currentBgm) {
+      this.playBgm(this.currentBgm);
+    }
+  }
 
   init(hostNode: Node): void {
     if (this.bgmSource) return;
@@ -53,7 +74,7 @@ export class AudioManager {
 
   playBgm(name: string): void {
     this.currentBgm = name;
-    if (this.muted || !this.bgmSource) return;
+    if (this.muted || !this.bgmEnabled || !this.bgmSource) return;
     const clip = this.clips.get(name);
     if (!clip) return;
     if (this.bgmSource.clip === clip && this.bgmSource.playing) return;
@@ -63,7 +84,7 @@ export class AudioManager {
   }
 
   playSfx(name?: string, volume = 0.7): void {
-    if (this.muted || !name || !this.sfxSource) return;
+    if (this.muted || !this.sfxEnabled || !name || !this.sfxSource) return;
     const clip = this.clips.get(name);
     if (!clip) return;
     this.sfxSource.playOneShot(clip, volume);
