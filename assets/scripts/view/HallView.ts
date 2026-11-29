@@ -2,7 +2,6 @@ import { Label, Node, Vec3 } from 'cc';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import type { RouteTarget } from '../core/configs/ResourceSourceConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
-import { calcIdleRewards } from '../core/meta/GrowthSystem.ts';
 import {
   getChapterProgress,
   getCurrentGuideTask,
@@ -10,10 +9,11 @@ import {
   SWEEP_DAILY_LIMIT,
 } from '../core/meta/StageManager.ts';
 import type { PlayerStore } from '../data/PlayerStore.ts';
-import { BreathMode, ButtonFX, ConfettiLayer, IdleBreath, playBezierFly } from '../fx';
+import { BreathMode, ButtonFX, ConfettiLayer, IdleBreath } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
+import { showIdleRewardPopup } from './IdleRewardPopup';
 import type { ModalQueue } from './ModalQueue';
 import {
   attachShineSweep,
@@ -136,7 +136,7 @@ export class HallView {
     const data = this.store.data;
     const stage = getStageConfig(data.currentStage);
     const power = this.store.getTeamPower();
-    const idle = calcIdleRewards(data.maxClearedStage, data.lastIdleClaimMs);
+    const idlePreview = this.store.getIdlePreview();
     const chapterProg = getChapterProgress(data, stage.chapter);
     const stageStars = getStageStars(data, stage.id);
     const guideTask = getCurrentGuideTask(data);
@@ -639,23 +639,27 @@ export class HallView {
     // 8. 底部案几黄金操作区
     const actionY = -356;
 
-    // 左下：挂机宝箱
+    // 左下：挂机宝箱（点击打开 V1 挂机收益与快速挂机弹窗）
     const chestWrap = createNode('IdleChestBtn', 118, 124, this.root, -284, actionY + 6);
     chestWrap.addComponent(ButtonFX);
     const chestImg = createNode('ChestImg', 108, 108, chestWrap, 0, 8);
     void ArtAssetManager.inst.applyToNode(chestImg, 'resources', 'art/hall/hall_idle_chest');
-    if (idle.minutes > 0) {
+    if (idlePreview.canClaim) {
       const fb = chestImg.addComponent(IdleBreath);
       fb.mode = BreathMode.Float;
-      fb.amp = 4.5;
-      fb.period = 1.9;
+      fb.amp = idlePreview.isFull ? 6.0 : 4.0;
+      fb.period = idlePreview.isFull ? 1.2 : 1.9;
       const dot = createNode('ChestDot', 24, 24, chestWrap, 40, 44);
       void ArtAssetManager.inst.applyToNode(dot, 'resources', 'art/icons/icon_red_dot');
     }
     createLabel(
-      idle.minutes > 0 ? `挂机 ${idle.minutes}分` : '巡逻中',
+      idlePreview.isFull
+        ? '挂机已满!'
+        : idlePreview.effectiveMinutes > 0
+          ? `挂机 ${idlePreview.effectiveMinutes}分`
+          : '巡逻中',
       17,
-      '#86EFAC',
+      idlePreview.isFull ? '#FACC15' : '#86EFAC',
       chestWrap,
       0,
       -42,
@@ -666,23 +670,12 @@ export class HallView {
       true,
     );
     bindThrottleClick(chestWrap, () => {
-      const res = this.store.claimIdleRewards();
-      if (res.ok) {
-        AudioManager.inst.playSfx('sfx_coin', 0.85);
-        playBezierFly(this.root, {
-          from: new Vec3(-284, actionY, 0),
-          to: new Vec3(-175, 510, 0),
-          count: 8,
-          color: '#FDE047',
-          radius: 10,
-          duration: 0.65,
-        });
-        ConfettiLayer.burst(this.root, new Vec3(-284, actionY + 30, 0), 30);
-        this.cb.onToast(`领取挂机收益：铜钱+${formatNum(res.gold)} 粮草+${res.expPill}`);
-        this.render();
-      } else {
-        this.cb.onToast('挂机不足 1 分钟，稍后再领');
-      }
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      showIdleRewardPopup(this.cb.modalLayer, this.store, this.cb.modalQueue, {
+        onToast: this.cb.onToast,
+        onChanged: () => this.render(),
+        onGoChallenge: () => this.handleChallenge(data.currentStage),
+      });
     });
 
     // 正中央：超大鎏金祥云「挑 战」主按钮（接入战前 3 步检查）

@@ -28,6 +28,17 @@ import {
   previewBatchUpgrade,
 } from '../core/meta/GrowthSystem.ts';
 import {
+  calcFixedMinutesIdleRewards,
+  FAST_IDLE_AD_DAILY_LIMIT,
+  FAST_IDLE_GEM_COST,
+  FAST_IDLE_GEM_DAILY_LIMIT,
+  FAST_IDLE_MINUTES,
+  previewIdleRewards,
+  resolvePatrolEventChoice,
+  rollPatrolEvent,
+} from '../core/meta/IdleSystem.ts';
+import type { PatrolEventConfig } from '../core/configs/IdleEventConfigs.ts';
+import {
   calcPowerBreakdown,
   checkPreBattle as checkPreBattleCore,
   claimChapterChest as claimChapterChestCore,
@@ -71,6 +82,7 @@ export class PlayerStore {
   public loadStatus: LoadSaveResult['status'] = 'ok';
   public timeRollbackDetected = false;
   public readonly resources: ResourceManager;
+  private lastPatrolEventId?: string;
 
   constructor(repo: IRepository = new LocalRepository()) {
     this.repo = repo;
@@ -752,26 +764,134 @@ export class PlayerStore {
     return { ok: true, message: `城墙强化至 Lv.${this.state.wallLevel}` };
   }
 
-  /** 领取挂机收益（接入防时间回退熔断与 12h 封顶，关键操作立即落盘） */
-  claimIdleRewards(nowMs: number = TimeService.now()): { ok: boolean; gold: number; expPill: number; stone: number; minutes: number } {
-    const safeMs = TimeService.getSafeOfflineMs(
-      this.state.lastIdleClaimMs,
-      this.state.lastActiveAt ?? 0,
-      nowMs,
-      12,
-    );
-    if (safeMs <= 0) {
-      return { ok: false, gold: 0, expPill: 0, stone: 0, minutes: 0 };
+  private ensureIdleData(nowMs: number = TimeService.now()): NonNullable<PlayerSaveData['idle']> {
+    if (!this.state.idle) {
+      this.state.idle = {
+        lastClaimAt: this.state.lastIdleClaimMs || nowMs,
+        fastAdUsedToday: 0,
+        fastGemUsedToday: 0,
+      };
     }
-    const clampedNow = this.state.lastIdleClaimMs + safeMs;
-    const r = calcIdleRewards(this.state.maxClearedStage, this.state.lastIdleClaimMs, clampedNow);
-    if (r.minutes <= 0) return { ok: false, ...r };
-    this.state.gold += r.gold;
-    this.state.expPill += r.expPill;
-    this.state.stone += r.stone;
+    return this.state.idle;
+  }
+
+  /** 预览当前挂机累积时长与预计收益 */
+  getIdlePreview(nowMs: number = TimeService.now()) {
+    return previewIdleRewards(this.state, nowMs);
+  }
+
+  /** 领取挂机收益（V1 公式 + 8h 封顶 + 防时间回退 + ≥4h 概率触发巡城事件，立即落盘） */
+  claimIdleRewards(
+    nowMs: number = TimeService.now(),
+    rng: () => number = Math.random,
+  ): {
+    ok: boolean;
+    message?: string;
+    gold: number;
+    expPill: number;
+    stone: number;
+    minutes: number;
+    rewards?: Record<string, number>;
+    patrolEvent?: PatrolEventConfig | null;
+  } {
+    const preview = previewIdleRewards(this.state, nowMs);
+    if (!preview.canClaim || preview.effectiveMinutes <= 0) {
+      return {
+        ok: false,
+        message: '挂机不足 1 分钟，请稍后再来',
+        gold: 0,
+        expPill: 0,
+        stone: 0,
+        minutes: 0,
+      };
+    }
+
+    const calc = calcFixedMinutesIdleRewards(this.state.maxClearedStage, preview.effectiveMinutes, rng);
+    const idle = this.ensureIdleData(nowMs);
+    idle.lastClaimAt = nowMs;
     this.state.lastIdleClaimMs = nowMs;
+    this.resources.add(calc.rewards, 'idle_claim', true);
     this.persist(true);
-    return { ok: true, ...r };
+
+    const patrolEvent = rollPatrolEvent(preview.effectiveMinutes, this.lastPatrolEventId, rng);
+    if (patrolEvent) this.lastPatrolEventId = patrolEvent.id;
+
+    return {
+      ok: true,
+      gold: calc.coin,
+      expPill: calc.food,
+      stone: calc.tierToken,
+      minutes: calc.minutes,
+      rewards: calc.rewards,
+      patrolEvent,
+    };
+  }
+
+  /** 免费广告快速挂机（每日限 3 次，立即发放 2 小时收益且绝不清空原宝箱计时） */
+  claimFastIdleByAd(rng: () => number = Math.random): {
+    ok: boolean;
+    message: string;
+    rewards?: Record<string, number>;
+    remainAdToday: number;
+  } {
+    const idle = this.ensureIdleData();
+    if (idle.fastAdUsedToday >= FAST_IDLE_AD_DAILY_LIMIT) {
+      return { ok: false, message: '今日免费广告快速挂机次数已用完', remainAdToday: 0 };
+    }
+    const calc = calcFixedMinutesIdleRewards(this.state.maxClearedStage, FAST_IDLE_MINUTES, rng);
+    idle.fastAdUsedToday += 1;
+    this.resources.add(calc.rewards, 'idle_fast_ad', true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: '快速挂机成功！获得 2 小时离线收益',
+      rewards: calc.rewards,
+      remainAdToday: Math.max(0, FAST_IDLE_AD_DAILY_LIMIT - idle.fastAdUsedToday),
+    };
+  }
+
+  /** 元宝快速挂机（每日限 3 次，60 元宝/次，立即发放 2 小时收益且绝不清空原宝箱计时） */
+  claimFastIdleByGem(rng: () => number = Math.random): {
+    ok: boolean;
+    message: string;
+    rewards?: Record<string, number>;
+    remainGemToday: number;
+    missingId?: string;
+    currentAmount?: number;
+    requiredAmount?: number;
+  } {
+    const idle = this.ensureIdleData();
+    if (idle.fastGemUsedToday >= FAST_IDLE_GEM_DAILY_LIMIT) {
+      return { ok: false, message: '今日元宝快速挂机次数已用完', remainGemToday: 0 };
+    }
+    const spend = this.resources.spend({ gem: FAST_IDLE_GEM_COST }, 'idle_fast_gem', true);
+    if (!spend.ok) {
+      return {
+        ok: false,
+        message: `元宝不足（需要 ${FAST_IDLE_GEM_COST} 元宝）`,
+        remainGemToday: Math.max(0, FAST_IDLE_GEM_DAILY_LIMIT - idle.fastGemUsedToday),
+        missingId: 'gem',
+        currentAmount: spend.currentAmount,
+        requiredAmount: FAST_IDLE_GEM_COST,
+      };
+    }
+    const calc = calcFixedMinutesIdleRewards(this.state.maxClearedStage, FAST_IDLE_MINUTES, rng);
+    idle.fastGemUsedToday += 1;
+    this.resources.add(calc.rewards, 'idle_fast_gem_reward', true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `消耗 ${FAST_IDLE_GEM_COST} 元宝快速挂机成功！获得 2 小时离线收益`,
+      rewards: calc.rewards,
+      remainGemToday: Math.max(0, FAST_IDLE_GEM_DAILY_LIMIT - idle.fastGemUsedToday),
+    };
+  }
+
+  /** 结算巡城典故二选一事件 */
+  resolvePatrolEvent(eventId: string, choiceIndex: 0 | 1) {
+    const res = resolvePatrolEventChoice(this.resources, eventId, choiceIndex);
+    if (res.ok) this.persist(true);
+    return res;
   }
 
   /** 结算关卡战斗奖励（关键操作同步立即落盘；重复挑战超过每日 20 次触发防通胀衰减） */

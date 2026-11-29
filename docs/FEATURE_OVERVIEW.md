@@ -66,7 +66,7 @@
 | 07 | 招贤系统（4 阵营池/天命定向/招贤印商店/魂合成） | [07_gacha_system.md](file:///h:/sanguo_tafang/docs/features/07_gacha_system.md) | 🟢 已验收推送 | 02, 03, 05 | `feat(m1-07)` |
 | 08 | 主线页改造（章节进度/宝箱/引导任务条/战前检查/扫荡） | [08_main_stage_and_sweep.md](file:///h:/sanguo_tafang/docs/features/08_main_stage_and_sweep.md) | 🟢 已验收推送 | 06 | `feat(m1-08)` |
 | 09 | 战斗结算、星级评价、失败诊断与广告复活 | [09_battle_result_and_revive.md](file:///h:/sanguo_tafang/docs/features/09_battle_result_and_revive.md) | 🟢 已验收推送 | 08 | `feat(m1-09)` |
-| 10 | 挂机收益、快速挂机与巡城典故事件 | [10_idle_rewards_and_events.md](file:///h:/sanguo_tafang/docs/features/10_idle_rewards_and_events.md) | 🔧 需改造 | 01, 02, 08 | `feat(m1-10)` |
+| 10 | 挂机收益、快速挂机与巡城典故事件 | [10_idle_rewards_and_events.md](file:///h:/sanguo_tafang/docs/features/10_idle_rewards_and_events.md) | 🟢 已验收推送 | 01, 02, 08 | `feat(m1-10)` |
 | 11 | 独立背包系统（分类/批量使用/魂合成） | [11_bag_system.md](file:///h:/sanguo_tafang/docs/features/11_bag_system.md) | 🆕 未开发 | 02, 05 | `feat(m1-11)` |
 
 #### M2 战斗深度与闭环收尾
