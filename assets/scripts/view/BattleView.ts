@@ -30,6 +30,12 @@ import {
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
 import {
+  showBattlePauseMenuPopup,
+  showDetailedBattleStatsPopup,
+  showIrreversibleBattleConfirm,
+  showSelectedTraitDetailPopup,
+} from './BattleHudPopups';
+import {
   showDefeatDiagnosisPopup,
   showReviveInterceptPopup,
   showVictoryResultPopup,
@@ -157,6 +163,13 @@ export class BattleView extends Component {
   private lblFocusStatus!: Label;
   private lblDpsBody!: Label;
   private lblTraits!: Label;
+  private traitPanelNode!: Node;
+  private traitListWrap!: Node;
+  private lblTraitToggle!: Label;
+  private lastTraitsSig = '';
+  private bossBarNode!: Node;
+  private bossBarGfx!: Graphics;
+  private lblBossName!: Label;
   private expBarGfx!: Graphics;
   private wallBarGfx!: Graphics;
   private heroCdLabels: Label[] = [];
@@ -181,6 +194,7 @@ export class BattleView extends Component {
       this.navCb = onExitOrNav;
     }
     const wall = store.getWallStats();
+    this.speedMult = store.setBattleSpeed(store.data.settings?.speed ?? 1);
     this.autoPerk = Boolean(store.data.settings?.autoPerk);
     const autoUltInit = store.data.settings?.autoUlt ?? store.data.settings?.autoBattle ?? true;
     this.world = new BattleWorld({
@@ -355,19 +369,49 @@ export class BattleView extends Component {
     drawBox(focusChip, 152, 36, '#2B1408', 18, '#F59E0B', 1.8, 215);
     this.lblFocusStatus = createLabel('集火:就绪', 16, '#FEF08A', focusChip, 0, 0, 144);
 
-    // 6. 左侧悬浮栏（退出 / 倍速 / 战报 / 自动大招开关 / 暂停）
-    const leftBar = createNode('LeftBar', 84, 390, this.node, -318, 280);
-    createButton('退出', 76, 46, '#7F1D1D', '#FCA5A5', leftBar, 0, 156, () => this.onExit(), 18);
+    // 5.5 顶部 Boss 专属狂暴大血条（Boss 入场自动显示，≤30% 血亮红狂暴，死亡隐藏）
+    this.bossBarNode = createNode('BossHpBarRoot', 560, 52, this.node, 0, 466);
+    drawBox(this.bossBarNode, 560, 52, '#2B0D0D', 14, '#EF4444', 2.2, 230);
+    const bossGfxNode = createNode('BossFill', 524, 18, this.bossBarNode, 0, -10);
+    this.bossBarGfx = bossGfxNode.addComponent(Graphics);
+    this.lblBossName = createLabel('', 18, '#FEF08A', this.bossBarNode, 0, 12, 530);
+    this.bossBarNode.active = false;
 
-    const speedBtn = createButton('x1', 76, 46, '#1E3A8A', '#93C5FD', leftBar, 0, 96, () => {
-      this.speedMult = this.speedMult === 1 ? 2 : this.speedMult === 2 ? 3 : 1;
+    // 6. 左侧悬浮栏（退出确认 / 倍速x3解锁 / 详细战报 / 自动分项 / 完整暂停菜单）
+    const leftBar = createNode('LeftBar', 84, 390, this.node, -318, 280);
+    createButton('退出', 76, 46, '#7F1D1D', '#FCA5A5', leftBar, 0, 156, () => {
+      const prevPaused = this.paused;
+      this.paused = true;
+      showIrreversibleBattleConfirm(
+        this.modalLayer,
+        '确认退出战斗？',
+        '退出将视为放弃，本局无任何奖励（不扣资源），确定退出？',
+        '确认退出',
+        () => this.onExit(),
+        () => {
+          this.paused = prevPaused;
+        },
+      );
+    }, 18);
+
+    const speedBtn = createButton(`x${this.speedMult}`, 76, 46, '#1E3A8A', '#93C5FD', leftBar, 0, 96, () => {
+      const unlocked3 = this.store.isSpeed3Unlocked();
+      let next: 1 | 2 | 3 = this.speedMult === 1 ? 2 : this.speedMult === 2 ? 3 : 1;
+      if (next === 3 && !unlocked3) {
+        showToast(this.modalLayer, '通关 1-5 或达到 VIP1 解锁 3 倍速');
+        next = 1;
+      }
+      this.speedMult = this.store.setBattleSpeed(next);
       this.lblSpeed.string = `x${this.speedMult}`;
     }, 20);
     this.lblSpeed = speedBtn.getComponentInChildren(Label)!;
 
     createButton('战报', 76, 46, '#312E81', '#A5B4FC', leftBar, 0, 36, () => {
-      this.showDpsPanel = !this.showDpsPanel;
-      this.lblDpsBody.node.parent!.active = this.showDpsPanel;
+      const prevPaused = this.paused;
+      this.paused = true;
+      showDetailedBattleStatsPopup(this.modalLayer, this.world, () => {
+        this.paused = prevPaused;
+      });
     }, 18);
 
     this.autoBtnNode = createNode('AutoBtn', 76, 46, leftBar, 0, -24);
@@ -406,20 +450,39 @@ export class BattleView extends Component {
     this.autoBtnNode.on(Node.EventType.TOUCH_CANCEL, clearAutoLong);
 
     createButton('暂停', 76, 46, '#334155', '#94A3B8', leftBar, 0, -84, () => {
-      this.paused = !this.paused;
+      this.paused = true;
+      showBattlePauseMenuPopup(this.modalLayer, this.store, {
+        onResume: () => {
+          this.paused = false;
+        },
+        onReplay: () => {
+          if (this.navCb?.onReplay) this.navCb.onReplay(this.world.stage.id);
+          else this.onExit();
+        },
+        onExit: () => this.onExit(),
+      });
     }, 18);
 
     // 7. 实时 DPS 排行榜
-    const dpsPanel = createNode('DpsPanel', 250, 206, this.node, -142, 335);
+    const dpsPanel = createNode('DpsPanel', 250, 206, this.node, -142, 310);
     drawBox(dpsPanel, 250, 206, '#0F172A', 14, '#475569', 1.5, 195);
     createLabel('实时伤害占比', 17, '#FBBF24', dpsPanel, 0, 80);
     this.lblDpsBody = createLabel('', 15, '#E2E8F0', dpsPanel, 0, -12, 232, Label.HorizontalAlign.LEFT);
 
-    // 8. 右侧已选词条
-    const traitPanel = createNode('TraitPanel', 155, 300, this.node, 290, 250);
-    drawBox(traitPanel, 155, 300, '#0F172A', 14, '#334155', 1.5, 185);
-    createLabel('已选词条', 16, '#4ADE80', traitPanel, 0, 130);
-    this.lblTraits = createLabel('升级解锁词条', 14, '#CBD5E1', traitPanel, 0, -10, 140, Label.HorizontalAlign.LEFT);
+    // 8. 右侧已选词条面板（支持折叠持久化 + 点击单条看详情）
+    this.traitPanelNode = createNode('TraitPanel', 162, 310, this.node, 286, 236);
+    const collapseBtn = createNode('TraitToggleBtn', 158, 36, this.traitPanelNode, 0, 136);
+    drawBox(collapseBtn, 158, 36, '#0F172A', 10, '#4ADE80', 1.5, 220);
+    this.lblTraitToggle = createLabel('已选词条 ▲', 15, '#4ADE80', collapseBtn, 0, 0, 150);
+    bindThrottleClick(collapseBtn, () => {
+      this.store.toggleCollapsePerkPanel();
+      this.lastTraitsSig = '';
+      this.refreshHud();
+    });
+
+    this.traitListWrap = createNode('TraitListWrap', 158, 266, this.traitPanelNode, 0, -18);
+    drawBox(this.traitListWrap, 158, 266, '#0F172A', 12, '#334155', 1.5, 185);
+    this.lblTraits = createLabel('升级解锁词条', 14, '#CBD5E1', this.traitListWrap, 0, 0, 142);
 
     this.modalLayer = createNode('ModalLayer', 750, 1334, this.node, 0, 0);
   }
@@ -854,9 +917,57 @@ export class BattleView extends Component {
       .join('\n');
 
     const list = w.getSelectedTraitList();
-    this.lblTraits.string = list.length === 0
-      ? '升级解锁词条'
-      : list.slice(0, 9).map((t) => `· ${t.trait.name} Lv.${t.stacks}`).join('\n');
+    const collapsed = Boolean(this.store.data.settings?.collapsePerkPanel);
+    if (this.lblTraitToggle && this.lblTraitToggle.isValid) {
+      this.lblTraitToggle.string = collapsed ? `词条 (${list.length}) ▼` : `词条 (${list.length}) ▲`;
+    }
+    if (this.traitListWrap && this.traitListWrap.isValid) {
+      this.traitListWrap.active = !collapsed;
+      if (!collapsed) {
+        const sig = list.map((t) => `${t.trait.id}:${t.stacks}`).join(',');
+        if (sig !== this.lastTraitsSig) {
+          this.lastTraitsSig = sig;
+          this.traitListWrap.removeAllChildren();
+          if (list.length === 0) {
+            createLabel('升级解锁词条', 14, '#CBD5E1', this.traitListWrap, 0, 0, 142);
+          } else {
+            list.slice(0, 8).forEach((entry, idx) => {
+              const rowY = 110 - idx * 31;
+              const style = TRAIT_COLORS[entry.trait.color];
+              const row = createNode(`Tr_${entry.trait.id}`, 146, 26, this.traitListWrap, 0, rowY);
+              drawBox(row, 146, 26, style.bg, 6, style.border, 1, 210);
+              createLabel(`${entry.trait.name} Lv.${entry.stacks}`, 13, '#F8FAFC', row, 0, 0, 140);
+              bindThrottleClick(row, () => {
+                const prevPaused = this.paused;
+                this.paused = true;
+                showSelectedTraitDetailPopup(this.modalLayer, entry.trait, entry.stacks, () => {
+                  this.paused = prevPaused;
+                });
+              });
+            });
+          }
+        }
+      }
+    }
+
+    // 刷新顶部 Boss 专属狂暴血条
+    const boss = w.getActiveBoss();
+    if (this.bossBarNode && this.bossBarNode.isValid) {
+      this.bossBarNode.active = Boolean(boss);
+      if (boss) {
+        const pct = Math.ceil(boss.ratio * 100);
+        this.lblBossName.string = boss.enraged
+          ? `🔥 狂暴！${boss.name}  ${formatNum(boss.hp)}/${formatNum(boss.maxHp)} (${pct}%)`
+          : `${boss.name}  ${formatNum(boss.hp)}/${formatNum(boss.maxHp)} (${pct}%)`;
+        this.bossBarGfx.clear();
+        this.bossBarGfx.fillColor = hexColor('#111827', 235);
+        this.bossBarGfx.roundRect(-262, -9, 524, 18, 6);
+        this.bossBarGfx.fill();
+        this.bossBarGfx.fillColor = hexColor(boss.enraged ? '#DC2626' : '#F59E0B', 255);
+        this.bossBarGfx.roundRect(-262, -9, Math.max(8, 524 * boss.ratio), 18, 6);
+        this.bossBarGfx.fill();
+      }
+    }
 
     if (this.lblFocusStatus && this.lblFocusStatus.isValid) {
       if (w.focusTargetUid !== null && w.focusRemaining > 0) {

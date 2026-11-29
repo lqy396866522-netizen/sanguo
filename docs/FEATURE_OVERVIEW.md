@@ -75,7 +75,7 @@
 |---|---|---|---|---|---|
 | 12 | 局内词条三选一增强（推荐/刷新/锁定/全都要/自动配置） | [12_battle_perk_enhance.md](file:///h:/sanguo_tafang/docs/features/12_battle_perk_enhance.md) | 🟢 已验收推送 | 02 | `feat(m2-12)` |
 | 13 | 集火号令与 7 种天时环境系统 | [13_battle_focus_and_weather.md](file:///h:/sanguo_tafang/docs/features/13_battle_focus_and_weather.md) | 🟢 已验收推送 | 08 | `feat(m2-13)` |
-| 14 | 战斗 HUD 补全（详细战报/暂停菜单/x3 解锁/Boss 狂暴条） | [14_battle_hud_and_stats.md](file:///h:/sanguo_tafang/docs/features/14_battle_hud_and_stats.md) | 🔧 需改造 | 02 | `feat(m2-14)` |
+| 14 | 战斗 HUD 补全（详细战报/暂停菜单/x3 解锁/Boss 狂暴条） | [14_battle_hud_and_stats.md](file:///h:/sanguo_tafang/docs/features/14_battle_hud_and_stats.md) | 🟢 已验收推送 | 02 | `feat(m2-14)` |
 | 15 | 新用户 3 分钟核心闭环强引导 | [15_newbie_guide.md](file:///h:/sanguo_tafang/docs/features/15_newbie_guide.md) | 🆕 未开发 | 04~14 | `feat(m2-15)` |
 
 ---

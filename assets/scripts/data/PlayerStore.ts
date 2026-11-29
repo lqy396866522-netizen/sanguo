@@ -1100,6 +1100,29 @@ export class PlayerStore {
     this.persist(true);
   }
 
+  /** 是否已解锁 3 倍速（通关 1-5 或 VIP >= 1） */
+  isSpeed3Unlocked(): boolean {
+    return (this.state.maxClearedStage ?? 0) >= 5 || (this.state.profile?.vip ?? 0) >= 1;
+  }
+
+  /** 持久化战斗倍速（未解锁 x3 时自动钳制至 x2） */
+  setBattleSpeed(speed: 1 | 2 | 3): 1 | 2 | 3 {
+    const safeSpeed: 1 | 2 | 3 = speed === 3 && !this.isSpeed3Unlocked() ? 2 : speed;
+    if (this.state.settings) {
+      this.state.settings.speed = safeSpeed;
+      this.persist(false);
+    }
+    return safeSpeed;
+  }
+
+  /** 切换右侧已选词条面板折叠态并持久化 */
+  toggleCollapsePerkPanel(): boolean {
+    if (!this.state.settings) return false;
+    this.state.settings.collapsePerkPanel = !this.state.settings.collapsePerkPanel;
+    this.persist(false);
+    return this.state.settings.collapsePerkPanel;
+  }
+
   /** 切换左侧活动区折叠/展开并持久化 */
   toggleCollapseLeftEvents(): boolean {
     if (!this.state.settings) return false;

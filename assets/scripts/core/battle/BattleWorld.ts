@@ -36,6 +36,8 @@ export const WALL_Y = 140;
 export const HERO_Y = 68;
 export const HERO_SLOT_XS = [100, 220, 340, 460, 580];
 export const MAX_BATTLE_LEVEL = 15;
+export const MAX_SUB_DT = 0.05; // M2-14 定长子步长，保证 x1/x2/x3 同种子零漂移
+export const BOSS_ENRAGE_HP_RATIO = 0.3;
 export const FOCUS_DURATION = 4.0;
 export const FOCUS_COOLDOWN = 8.0;
 export const FOCUS_VULN_BONUS = 0.15;
@@ -204,6 +206,9 @@ export class BattleWorld {
         ultReady: false,
         totalDamage: 0,
         ultCastCount: 0,
+        killCount: 0,
+        controlTriggerCount: 0,
+        healOrShieldAmount: 0,
         wukongBasicBuffTimer: 0,
         guanyuCritStacks: 0,
         guanyuCritTimer: 0,
@@ -302,10 +307,40 @@ export class BattleWorld {
     return Math.round(hero.config.range * this.weather.heroRangeMult);
   }
 
-  /** 主循环步进（秒） */
+  /** 获取当前场上存活的 Boss 状态（供顶部 Boss 专属狂暴血条展示） */
+  getActiveBoss(): {
+    uid: number;
+    name: string;
+    hp: number;
+    maxHp: number;
+    ratio: number;
+    enraged: boolean;
+  } | null {
+    const boss = this.enemies.find((e) => e.kind === 'boss' && e.hp > 0);
+    if (!boss) return null;
+    const ratio = Math.max(0, boss.hp / Math.max(1, boss.maxHp));
+    return {
+      uid: boss.uid,
+      name: boss.name,
+      hp: Math.round(boss.hp),
+      maxHp: Math.round(boss.maxHp),
+      ratio,
+      enraged: ratio <= BOSS_ENRAGE_HP_RATIO,
+    };
+  }
+
+  /** 主循环步进（秒）：内部按 MAX_SUB_DT 定长切片，确保 x1/x2/x3 固定种子无漂移 */
   step(dt: number): void {
     if (this.status !== 'running' || dt <= 0) return;
-    const safeDt = Math.min(dt, 0.1);
+    let remaining = dt;
+    while (remaining > 1e-6 && this.status === 'running') {
+      const sub = Math.min(remaining, MAX_SUB_DT);
+      remaining -= sub;
+      this.stepFixed(sub);
+    }
+  }
+
+  private stepFixed(safeDt: number): void {
     this.elapsed += safeDt;
 
     // 集火计时推进
@@ -484,6 +519,10 @@ export class BattleWorld {
         level: h.save.level,
         damage: Math.round(h.totalDamage),
         share: total > 0 ? h.totalDamage / total : 0,
+        kills: h.killCount,
+        ultCasts: h.ultCastCount,
+        controlTriggers: h.controlTriggerCount,
+        healOrShield: Math.round(h.healOrShieldAmount),
       }))
       .sort((a, b) => b.damage - a.damage);
   }
@@ -514,8 +553,9 @@ export class BattleWorld {
     this.waveQueue.sort((a, b) => a.time - b.time);
 
     // 华佗被动「悬壶济世」：每波开始自动给城墙加 5% 护盾（受 +20% 护盾量加成）
-    if (this.heroes.some((h) => h.config.id === 'huatuo')) {
-      this.applyWallHealAndShield(0, 0.05, true);
+    const huatuoHero = this.heroes.find((h) => h.config.id === 'huatuo');
+    if (huatuoHero) {
+      this.applyWallHealAndShield(0, 0.05, true, huatuoHero);
     }
 
     this.eventQueue.push({
@@ -1102,6 +1142,7 @@ export class BattleWorld {
           spec.healWallPct ?? 0,
           spec.shieldWallPct ?? 0,
           hero.config.id === 'huatuo',
+          hero,
         );
         const r = this.getEffectiveRadius(spec.radius ?? 220);
         for (const e of [...this.enemies]) {
@@ -1324,6 +1365,7 @@ export class BattleWorld {
       enemy.stunImmuneUntil = this.elapsed + 4.0;
       enemy.statuses.stun = { remaining: dur, value: 1, stacks: 1 };
       this.controlAppliedCount += 1;
+      hero.controlTriggerCount += 1;
       return;
     }
 
@@ -1333,6 +1375,7 @@ export class BattleWorld {
       enemy.freezeImmuneUntil = this.elapsed + 5.0;
       enemy.statuses.freeze = { remaining: dur, value: 1, stacks: 1 };
       this.controlAppliedCount += 1;
+      hero.controlTriggerCount += 1;
       return;
     }
 
@@ -1346,6 +1389,7 @@ export class BattleWorld {
         stacks: 1,
       };
       this.controlAppliedCount += 1;
+      hero.controlTriggerCount += 1;
       return;
     }
 
@@ -1377,13 +1421,21 @@ export class BattleWorld {
     }
   }
 
-  private applyWallHealAndShield(healPct: number, shieldPct: number, isHuatuo: boolean): void {
+  private applyWallHealAndShield(
+    healPct: number,
+    shieldPct: number,
+    isHuatuo: boolean,
+    sourceHero?: HeroRuntime,
+  ): void {
     const mult = (isHuatuo ? 1.2 : 1.0) * this.weather.wallHealShieldMult; // 华佗被动 + 阴风天时修正
     const heal = Math.round(this.wallMaxHp * healPct * mult);
     const shield = Math.round(this.wallMaxHp * shieldPct * mult);
     if (heal > 0) this.wallHp = Math.min(this.wallMaxHp, this.wallHp + heal);
     // 城墙护盾：取最高，不叠加
     if (shield > this.wallShield) this.wallShield = shield;
+    if (sourceHero && (heal > 0 || shield > 0)) {
+      sourceHero.healOrShieldAmount += heal + shield;
+    }
     if (heal > 0 || shield > 0) {
       this.eventQueue.push({ type: 'wall_heal', amount: heal, shield });
     }
@@ -1498,11 +1550,14 @@ export class BattleWorld {
       if (e.hp <= 0) continue;
 
       if (!immobilized) {
+        const bossEnraged = e.kind === 'boss' && e.hp / Math.max(1, e.maxHp) <= BOSS_ENRAGE_HP_RATIO;
+        const enrageSpeedMult = bossEnraged ? 1.2 : 1.0;
+        const enrageAtkMult = bossEnraged ? 1.25 : 1.0;
         const stopY = WALL_Y + e.attackRange;
         if (e.y > stopY) {
-          e.y = Math.max(stopY, e.y - e.speed * speedFactor * this.weather.enemySpeedMult * dt);
+          e.y = Math.max(stopY, e.y - e.speed * speedFactor * this.weather.enemySpeedMult * enrageSpeedMult * dt);
         } else {
-          e.attackTimer -= dt;
+          e.attackTimer -= dt * enrageAtkMult;
           if (e.attackTimer <= 0) {
             e.attackTimer = e.attackInterval;
             this.damageWall(e.atk, e);
@@ -1548,6 +1603,7 @@ export class BattleWorld {
   private onEnemyKilled(enemy: EnemyRuntime, killer?: HeroRuntime): void {
     this.enemies = this.enemies.filter((x) => x.uid !== enemy.uid);
     this.killCount += 1;
+    if (killer) killer.killCount += 1;
 
     // 集火目标提前阵亡：立即清除标记并返还 2 秒 CD
     if (this.focusTargetUid === enemy.uid) {

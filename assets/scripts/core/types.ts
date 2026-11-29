@@ -387,6 +387,9 @@ export interface HeroRuntime {
   ultReady: boolean;         // 手动模式下大招就绪高亮标志
   totalDamage: number;
   ultCastCount: number;
+  killCount: number;         // M2-14 详细战报：击杀数
+  controlTriggerCount: number; // M2-14 详细战报：控制触发次数
+  healOrShieldAmount: number;  // M2-14 详细战报：城墙治疗与护盾贡献
 
   // V2 英雄专属被动动态状态
   wukongBasicBuffTimer: number;   // 棍扫千军后 4s 普攻+35%
@@ -502,4 +505,8 @@ export interface DpsEntry {
   level: number;
   damage: number;
   share: number;
+  kills: number;
+  ultCasts: number;
+  controlTriggers: number;
+  healOrShield: number;
 }
