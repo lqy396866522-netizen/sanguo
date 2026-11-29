@@ -90,9 +90,12 @@ export class HeroDetailView {
       e.propagationStopped = true;
     });
 
-    // 1. 头部：稀有度 + 名称 + 称号 + 阵营/定位标签
+    // 1. 头部：稀有度 + 名称 + 称号 + 阵营/定位标签 + 左上角快捷返回
     const header = createNode('Header', 706, 118, this.root, 0, 560);
     drawBox(header, 706, 118, '#2B1B12', 16, RARITY_COLORS[cfg.rarity], 2.5, 240);
+    createButton('‹ 返回', 92, 44, '#3B2518', '#FEF08A', header, -296, 26, () => {
+      this.deps.onClose();
+    }, 20);
     createLabel(
       `${cfg.rarity} · ${cfg.name}（${cfg.title}）`,
       30,
@@ -521,13 +524,14 @@ export class HeroDetailView {
   }
 
   private renderBottomSubTabs(): void {
-    const bar = createNode('DetailBottomBar', 750, 112, this.root, 0, -610);
-    drawBox(bar, 750, 112, '#593320', 0, '#D4A36A', 2.5);
+    // 上移至 y = -486，完全避开底部 120px 全局导航栏（y = -607）遮挡
+    const bar = createNode('DetailBottomBar', 716, 96, this.root, 0, -486);
+    drawBox(bar, 716, 96, '#593320', 14, '#D4A36A', 2.5);
 
     // 左下角返回箭头（DET-02）
-    createButton('←', 88, 68, '#3B2518', '#FEF08A', bar, -310, 4, () => {
+    createButton('←', 82, 66, '#3B2518', '#FEF08A', bar, -302, 0, () => {
       this.deps.onClose();
-    }, 30);
+    }, 28);
 
     const tabs: Array<{ key: DetailSubTab; label: string; unlocked: boolean; lockTip?: string }> = [
       { key: 'upgrade', label: '升级', unlocked: true },
@@ -539,13 +543,13 @@ export class HeroDetailView {
 
     tabs.forEach((t, i) => {
       const sel = this.activeSubTab === t.key;
-      const x = -182 + i * 114;
-      const btn = createNode(`SubTab_${t.key}`, 102, 72, bar, x, 4);
+      const x = -182 + i * 112;
+      const btn = createNode(`SubTab_${t.key}`, 100, 68, bar, x, 0);
       btn.addComponent(ButtonFX);
       drawBox(
         btn,
-        102,
-        72,
+        100,
+        68,
         sel ? '#D97706' : t.unlocked ? '#3B2518' : '#261A14',
         12,
         sel ? '#FEF08A' : '#8C5B35',
