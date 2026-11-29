@@ -182,6 +182,13 @@ export class BattleView extends Component {
   private hudRefreshTimer = 0;
   private settled = false;
 
+  /** 普攻弹道双模式对比：sprite=轻量贴图旋转动画，vector=纯代码矢量刀气/箭矢/拖尾 */
+  private projectileMode: 'sprite' | 'vector' = 'sprite';
+  private projLayer!: Node;
+  private projPool: Node[] = [];
+  private projSpriteFrames: Record<string, SpriteFrame> = {};
+  private lblProjMode!: Label;
+
   init(
     store: PlayerStore,
     stageId: number,
@@ -264,20 +271,33 @@ export class BattleView extends Component {
     const gfxNode = createNode('EntityGfx', BATTLE_WIDTH, BATTLE_HEIGHT, this.fieldNode, 0, 0);
     this.fieldGfx = gfxNode.addComponent(Graphics);
 
+    this.projLayer = createNode('ProjectileLayer', BATTLE_WIDTH, BATTLE_HEIGHT, this.fieldNode, 0, 0);
+    this.projPool = [];
+    for (const kind of ['slash', 'arrow', 'fire', 'orb'] as const) {
+      void ArtAssetManager.inst.loadTexture('art_battle', `projectiles/proj_${kind}`).then((tex) => {
+        if (!tex || !this.node.isValid) return;
+        const sf = new SpriteFrame();
+        sf.texture = tex;
+        this.projSpriteFrames[kind] = sf;
+      });
+    }
+
     this.vfxNodeLayer = createNode('VfxNodeLayer', BATTLE_WIDTH, BATTLE_HEIGHT, this.fieldNode, 0, 0);
     const orbNode = createNode('ExpOrbRoot', 750, 1334, this.node, 0, 0);
     this.expOrbLayer = new ExpOrbLayer(orbNode, new Vec3(0, 570, 0), () => {});
 
     this.floatLayer = createNode('FloatLayer', 750, 1334, this.node, 0, 0);
 
-    // 3. 底部 5 名英雄站位（支持短按手动放大招 + 长按查看攻击射程 + 抽帧待机/攻击）
+    // 3. 底部 5 名英雄交错双排站位（槽位 0/2/4 靠城墙前沿，1/3 错落靠后，拉开纵深避免拥挤）
     this.heroCdLabels = [];
     this.heroUltLabels = [];
     this.heroAnims = [];
     for (const h of this.world.heroes) {
-      const p = this.toFieldLocal(h.x, HERO_Y);
-      const badge = createNode(`HeroBadge_${h.slotIndex}`, 124, 132, this.fieldNode, p.x, p.y);
-      drawBox(badge, 114, 114, '#111827', 16, RARITY_COLORS[h.config.rarity], 2.5, 220);
+      const spreadX = BATTLE_WIDTH / 2 + (h.x - BATTLE_WIDTH / 2) * 1.08;
+      const staggerY = h.slotIndex % 2 === 0 ? HERO_Y + 26 : HERO_Y - 36;
+      const p = this.toFieldLocal(spreadX, staggerY);
+      const badge = createNode(`HeroBadge_${h.slotIndex}`, 112, 124, this.fieldNode, p.x, p.y);
+      drawBox(badge, 100, 102, '#111827', 16, RARITY_COLORS[h.config.rarity], 2.5, 220);
 
       const actorNode = createNode('Actor', 152, 152, badge, 0, 22);
       const sheet = actorNode.addComponent(SpriteSheetPlayer);
@@ -464,6 +484,18 @@ export class BattleView extends Component {
         onExit: () => this.onExit(),
       });
     }, 18);
+
+    const projBtn = createNode('BtnProjMode', 84, 42, leftBar, 0, -138);
+    drawBox(projBtn, 84, 42, '#1E293B', 10, '#38BDF8', 1.8, 225);
+    this.lblProjMode = createLabel('弹道:贴图', 14, '#7DD3FC', projBtn, 0, 0, 80);
+    bindThrottleClick(projBtn, () => {
+      this.projectileMode = this.projectileMode === 'sprite' ? 'vector' : 'sprite';
+      this.lblProjMode.string = this.projectileMode === 'sprite' ? '弹道:贴图' : '弹道:矢量';
+      showToast(
+        this.modalLayer,
+        this.projectileMode === 'sprite' ? '已切换：贴图弹道动画（PNG旋转）' : '已切换：矢量弹道动画（刀气/羽箭/拖尾）',
+      );
+    });
 
     // 7. 实时 DPS 排行榜
     const dpsPanel = createNode('DpsPanel', 250, 206, this.node, -142, 310);
@@ -864,15 +896,96 @@ export class BattleView extends Component {
       }
     }
 
-    // 5. 弹道绘制
+    // 5. 弹道双模式绘制（sprite=对象池贴图旋转；vector=矢量刀气/羽箭/法球拖尾）
+    const resolveProjKind = (heroId: string): 'slash' | 'arrow' | 'fire' | 'orb' => {
+      if (heroId === 'mulan' || heroId === 'baiqi' || heroId === 'erlangshen') return 'arrow';
+      if (heroId === 'guanyu' || heroId === 'xiangyu' || heroId === 'niumowang' || heroId === 'libai') return 'slash';
+      if (heroId === 'wukong' || heroId === 'nezha') return 'fire';
+      return 'orb';
+    };
+
+    let usedSpriteIdx = 0;
     for (const proj of this.world.projectiles) {
       const p = this.toFieldLocal(proj.x, proj.y);
-      g.fillColor = hexColor(proj.colorHex, 150);
-      g.circle(p.x, p.y, proj.radius * 0.85);
-      g.fill();
-      g.fillColor = hexColor('#FFFFFF', 240);
-      g.circle(p.x, p.y, proj.radius * 0.38);
-      g.fill();
+      const heroId = this.world.heroes[proj.slotIndex]?.config.id ?? '';
+      const kind = resolveProjKind(heroId);
+      const angRad = Math.atan2(proj.vy, proj.vx);
+      const sf = this.projectileMode === 'sprite' ? this.projSpriteFrames[kind] : undefined;
+
+      if (sf && this.projLayer?.isValid) {
+        let node = this.projPool[usedSpriteIdx];
+        if (!node || !node.isValid) {
+          node = createNode(`ProjSpr_${usedSpriteIdx}`, 36, 36, this.projLayer, p.x, p.y);
+          node.addComponent(Sprite);
+          this.projPool[usedSpriteIdx] = node;
+        }
+        usedSpriteIdx += 1;
+        node.active = true;
+        node.setPosition(p.x, p.y, 0);
+        node.angle = (angRad * 180) / Math.PI;
+        const size = Math.max(26, proj.radius * 3.1);
+        const ut = node.getComponent(UITransform);
+        if (ut) ut.setContentSize(size, size);
+        const sp = node.getComponent(Sprite);
+        if (sp && sp.spriteFrame !== sf) {
+          sp.spriteFrame = sf;
+        }
+        continue;
+      }
+
+      // 矢量模式：刀气弧刃 / 尖锐羽箭 / 拖尾法球
+      const cos = Math.cos(angRad);
+      const sin = Math.sin(angRad);
+      const perpX = -sin;
+      const perpY = cos;
+      const r = Math.max(6, proj.radius);
+
+      if (kind === 'slash') {
+        g.strokeColor = hexColor(proj.colorHex, 240);
+        g.lineWidth = 4.5;
+        g.arc(p.x - cos * r * 0.4, p.y - sin * r * 0.4, r * 1.4, angRad - 0.95, angRad + 0.95, false);
+        g.stroke();
+        g.strokeColor = hexColor('#FFFFFF', 235);
+        g.lineWidth = 2;
+        g.arc(p.x - cos * r * 0.25, p.y - sin * r * 0.25, r * 1.15, angRad - 0.7, angRad + 0.7, false);
+        g.stroke();
+      } else if (kind === 'arrow') {
+        const tailX = p.x - cos * r * 2.2;
+        const tailY = p.y - sin * r * 2.2;
+        const tipX = p.x + cos * r * 1.3;
+        const tipY = p.y + sin * r * 1.3;
+        g.strokeColor = hexColor(proj.colorHex, 240);
+        g.lineWidth = 3;
+        g.moveTo(tailX, tailY);
+        g.lineTo(tipX, tipY);
+        g.stroke();
+        g.fillColor = hexColor('#FFFFFF', 250);
+        g.moveTo(tipX + cos * 4, tipY + sin * 4);
+        g.lineTo(p.x + perpX * r * 0.65, p.y + perpY * r * 0.65);
+        g.lineTo(p.x - perpX * r * 0.65, p.y - perpY * r * 0.65);
+        g.close();
+        g.fill();
+      } else {
+        // fire / orb：渐变尾焰锥 + 高亮核心
+        const tailX = p.x - cos * r * 2.4;
+        const tailY = p.y - sin * r * 2.4;
+        g.fillColor = hexColor(proj.colorHex, 130);
+        g.moveTo(tailX, tailY);
+        g.lineTo(p.x + perpX * r * 0.85, p.y + perpY * r * 0.85);
+        g.lineTo(p.x + cos * r * 0.9, p.y + sin * r * 0.9);
+        g.lineTo(p.x - perpX * r * 0.85, p.y - perpY * r * 0.85);
+        g.close();
+        g.fill();
+        g.fillColor = hexColor('#FFFFFF', 245);
+        g.circle(p.x, p.y, r * 0.48);
+        g.fill();
+      }
+    }
+
+    // 隐藏对象池中本帧未使用的精灵节点
+    for (let i = usedSpriteIdx; i < this.projPool.length; i++) {
+      const n = this.projPool[i];
+      if (n && n.isValid && n.active) n.active = false;
     }
   }
 
