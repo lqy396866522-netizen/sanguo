@@ -3,6 +3,7 @@ import {
   Component,
   director,
   Director,
+  game,
   Label,
   Node,
   profiler,
@@ -12,6 +13,7 @@ import {
 import type { BagCategory } from './core/configs/ItemConfigs.ts';
 import { createP0RedDotSystem } from './core/RedDotRegistry.ts';
 import type { RedDotSystem } from './core/RedDotSystem.ts';
+import { type DiagnosticErrorEntry, RuntimeDiagnostics } from './core/RuntimeDiagnostics.ts';
 import { PlayerStore } from './data/PlayerStore.ts';
 import { ButtonFX } from './fx';
 import { ArtAssetManager } from './view/ArtAssetManager';
@@ -54,6 +56,7 @@ export class GameApp extends Component {
   private disposeRedDot: (() => void) | null = null;
   private unsubLifecycle: (() => void) | null = null;
   private visHandler: (() => void) | null = null;
+  private diagCleanup: (() => void) | null = null;
 
   public getModalQueue(): ModalQueue {
     return this.modalQueue;
@@ -85,6 +88,7 @@ export class GameApp extends Component {
     this.guideOverlay = new GuideOverlay(this.node, this.store, this.modalQueue);
 
     this.bindAppLifecycle();
+    this.bindDiagnostics();
 
     this.renderNavBar();
     this.switchTab('hall');
@@ -98,9 +102,17 @@ export class GameApp extends Component {
     } else if (this.store.timeRollbackDetected) {
       showToast(this.toastLayer, '检测到系统时间异常，本次离线收益暂不发放');
     }
+
+    // 若上一次运行曾发生崩溃或 WebGL 上下文丢失，启动时弹出诊断日志供排查
+    const prevErrors = RuntimeDiagnostics.readSavedErrors();
+    if (prevErrors.length > 0) {
+      this.showDiagnosticModal(prevErrors[prevErrors.length - 1], true);
+    }
   }
 
   protected onDestroy(): void {
+    this.diagCleanup?.();
+    this.diagCleanup = null;
     this.guideOverlay?.destroy();
     this.guideOverlay = null;
     GuideTargetRegistry.clear();
@@ -135,6 +147,101 @@ export class GameApp extends Component {
       };
       document.addEventListener('visibilitychange', this.visHandler);
     }
+  }
+
+  /** 挂载全局异常、Promise 拒收与 WebGL Context Lost 诊断监听 */
+  private bindDiagnostics(): void {
+    const cleanups: Array<() => void> = [];
+    const reportAndShow = (kind: DiagnosticErrorEntry['kind'], msg: string, stack?: string) => {
+      const entry = RuntimeDiagnostics.recordError(kind, msg, stack);
+      console.error('[SG_DIAG]', kind, msg, { memory: entry.memoryMb, trail: entry.trail, stack });
+      if (this.toastLayer && this.toastLayer.isValid) {
+        this.showDiagnosticModal(entry, false);
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      const onWinErr = (ev: ErrorEvent) => {
+        reportAndShow('error', ev.message || '未知脚本错误', ev.error?.stack);
+      };
+      const onRej = (ev: PromiseRejectionEvent) => {
+        const reason = ev.reason as { message?: string; stack?: string } | string;
+        const msg = typeof reason === 'string' ? reason : (reason?.message ?? String(reason));
+        const stack = typeof reason === 'object' ? reason?.stack : undefined;
+        reportAndShow('rejection', msg, stack);
+      };
+      window.addEventListener('error', onWinErr);
+      window.addEventListener('unhandledrejection', onRej);
+      cleanups.push(() => {
+        window.removeEventListener('error', onWinErr);
+        window.removeEventListener('unhandledrejection', onRej);
+      });
+    }
+
+    const canvas = (game as unknown as { canvas?: HTMLCanvasElement }).canvas;
+    if (canvas && typeof canvas.addEventListener === 'function') {
+      const onLost = (ev: Event) => {
+        ev.preventDefault();
+        reportAndShow('webgl_lost', 'WebGL 渲染上下文丢失（可能因显存/内存溢出或浏览器 GPU 进程重置）');
+      };
+      const onRestored = () => {
+        RuntimeDiagnostics.recordTrail('WebGL 上下文已恢复');
+        if (this.toastLayer?.isValid) showToast(this.toastLayer, 'WebGL 上下文已恢复');
+      };
+      canvas.addEventListener('webglcontextlost', onLost);
+      canvas.addEventListener('webglcontextrestored', onRestored);
+      cleanups.push(() => {
+        canvas.removeEventListener('webglcontextlost', onLost);
+        canvas.removeEventListener('webglcontextrestored', onRestored);
+      });
+    }
+
+    this.diagCleanup = () => cleanups.forEach((fn) => fn());
+  }
+
+  /** 屏幕顶层诊断日志面板（展示报错原因、堆内存与最后操作轨迹） */
+  private showDiagnosticModal(entry: DiagnosticErrorEntry, isPreviousCrash: boolean): void {
+    const old = this.toastLayer.getChildByName('DiagModalMask');
+    if (old && old.isValid) old.destroy();
+
+    const mask = createNode('DiagModalMask', DESIGN_W, DESIGN_H, this.toastLayer, 0, 0);
+    drawBox(mask, DESIGN_W, DESIGN_H, '#000000', 0, undefined, 0, 185);
+
+    const panel = createNode('DiagPanel', 650, 740, mask, 0, 10);
+    drawBox(panel, 650, 740, '#1E1410', 18, '#EF4444', 3, 252);
+
+    createLabel(
+      isPreviousCrash ? '检测到上次运行异常/白屏记录' : '运行时异常诊断日志',
+      28,
+      '#FCA5A5',
+      panel,
+      0,
+      318,
+      590,
+      Label.HorizontalAlign.CENTER,
+      '#2B1408',
+      3,
+      true,
+    );
+
+    const trailText = entry.trail.slice(-6).join('\n') || '无操作轨迹';
+    const detail =
+      `类型：${entry.kind}   时间：${entry.ts}\n` +
+      (entry.memoryMb ? `JS 堆内存：${entry.memoryMb}\n` : '') +
+      `\n错误信息：\n${entry.message}\n` +
+      (entry.stack ? `\n堆栈片段：\n${entry.stack.slice(0, 260)}\n` : '') +
+      `\n最近操作轨迹：\n${trailText}`;
+
+    createLabel(detail, 17, '#F8FAFC', panel, 0, 18, 596, Label.HorizontalAlign.LEFT);
+
+    const clearBtn = createNode('BtnClearDiag', 260, 62, panel, 0, -304);
+    clearBtn.addComponent(ButtonFX);
+    drawBox(clearBtn, 260, 62, '#B91C1C', 12, '#FCA5A5', 2);
+    createLabel('清除记录并关闭', 22, '#FFFFFF', clearBtn, 0, 0, 240, Label.HorizontalAlign.CENTER);
+    clearBtn.on(Node.EventType.TOUCH_END, () => {
+      RuntimeDiagnostics.clearSavedErrors();
+      if (mask.isValid) mask.destroy();
+    });
   }
 
   /** 存档双档均损坏时的强制模态兜底弹窗（【重试读取】/【重置新档】+ 二次确认） */
@@ -298,6 +405,7 @@ export class GameApp extends Component {
 
   private switchTab(tab: MainTab): void {
     if (this.battleNode) return;
+    RuntimeDiagnostics.recordTrail(`switchTab:${tab}`);
     const toast = (msg: string) => showToast(this.toastLayer, msg);
 
     // 「城镇」为三期建设占位；「城墙」点击直接快捷强化城墙
@@ -321,46 +429,54 @@ export class GameApp extends Component {
     this.pageLayer.removeAllChildren();
     this.renderNavBar();
 
-    if (tab === 'hall') {
-      this.activeView = new HallView(this.pageLayer, this.store, {
-        modalLayer: this.modalLayer,
-        modalQueue: this.modalQueue,
-        onStartBattle: (stageId) => this.enterBattle(stageId),
-        onOpenTeam: () => this.openFormation(),
-        onRoute: (action) => {
-          if (action === 'team') this.switchTab('team');
-          else if (action === 'formation') this.openFormation();
-          else if (action === 'gacha') this.switchTab('gacha');
-          else if (action === 'wall') this.switchTab('wall');
-          else if (action === 'bag') this.openBag('all');
-          else if (action === 'battle') this.enterBattle(this.store.data.currentStage);
-        },
-        onToast: toast,
-      });
-    } else if (tab === 'team') {
-      this.activeView = new HeroTeamView(this.pageLayer, this.store, {
-        onToast: toast,
-        modalQueue: this.modalQueue,
-        redDot: this.redDot,
-        onOpenFormation: () => this.openFormation(),
-        onOpenBag: (category) => this.openBag(category),
-        onRoute: (target) => {
-          if (target === 'gacha' || target === 'gacha_shop') this.switchTab('gacha');
-          else if (target === 'hall_idle' || target === 'hall_stage' || target === 'hall_sweep') this.switchTab('hall');
-          else toast('该功能将在后续里程碑开放');
-        },
-      });
-    } else if (tab === 'gacha') {
-      this.activeView = new GachaView(this.pageLayer, this.store, {
-        onToast: toast,
-        modalQueue: this.modalQueue,
-        onOpenFormation: () => this.openFormation(),
-      });
+    try {
+      if (tab === 'hall') {
+        this.activeView = new HallView(this.pageLayer, this.store, {
+          modalLayer: this.modalLayer,
+          modalQueue: this.modalQueue,
+          onStartBattle: (stageId) => this.enterBattle(stageId),
+          onOpenTeam: () => this.openFormation(),
+          onRoute: (action) => {
+            if (action === 'team') this.switchTab('team');
+            else if (action === 'formation') this.openFormation();
+            else if (action === 'gacha') this.switchTab('gacha');
+            else if (action === 'wall') this.switchTab('wall');
+            else if (action === 'bag') this.openBag('all');
+            else if (action === 'battle') this.enterBattle(this.store.data.currentStage);
+          },
+          onToast: toast,
+        });
+      } else if (tab === 'team') {
+        this.activeView = new HeroTeamView(this.pageLayer, this.store, {
+          onToast: toast,
+          modalQueue: this.modalQueue,
+          redDot: this.redDot,
+          onOpenFormation: () => this.openFormation(),
+          onOpenBag: (category) => this.openBag(category),
+          onRoute: (target) => {
+            if (target === 'gacha' || target === 'gacha_shop') this.switchTab('gacha');
+            else if (target === 'hall_idle' || target === 'hall_stage' || target === 'hall_sweep') this.switchTab('hall');
+            else toast('该功能将在后续里程碑开放');
+          },
+        });
+      } else if (tab === 'gacha') {
+        this.activeView = new GachaView(this.pageLayer, this.store, {
+          onToast: toast,
+          modalQueue: this.modalQueue,
+          onOpenFormation: () => this.openFormation(),
+        });
+      }
+    } catch (err) {
+      const e = err as { message?: string; stack?: string };
+      const entry = RuntimeDiagnostics.recordError('view_catch', e?.message ?? String(err), e?.stack);
+      console.error('[SG_DIAG] switchTab error', err);
+      this.showDiagnosticModal(entry, false);
     }
   }
 
   private openBag(initialCategory: BagCategory = 'all'): void {
     if (this.battleNode) return;
+    RuntimeDiagnostics.recordTrail(`openBag:${initialCategory}`);
     this.bagView?.destroy();
     const toast = (msg: string) => showToast(this.toastLayer, msg);
     this.bagView = new BagView(
@@ -395,6 +511,7 @@ export class GameApp extends Component {
 
   private openFormation(): void {
     if (this.battleNode) return;
+    RuntimeDiagnostics.recordTrail('openFormation');
     this.formationView?.destroy();
     const toast = (msg: string) => showToast(this.toastLayer, msg);
     this.formationView = new FormationView(this.modalLayer, this.store, {
@@ -418,6 +535,7 @@ export class GameApp extends Component {
   }
 
   private enterBattle(stageId: number): void {
+    RuntimeDiagnostics.recordTrail(`enterBattle:${stageId}`);
     if (this.battleNode) {
       this.battleNode.destroy();
       this.battleNode = null;
