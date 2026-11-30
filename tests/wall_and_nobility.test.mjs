@@ -42,11 +42,11 @@ test('M3-3.4 T-01: 城墙强化原子扣费（差1点不扣/刚好够成功）�
   assert.equal(store.data.wall.lv, 2);
   assert.equal(store.resources.get('coin'), 0);
 
-  // 校验实战血量拆解：基础城墙 + 上阵守护*8 + 爵位加成
+  // 校验实战血量拆解：基础城墙 + 上阵守护*8 + 爵位加成 + 典故收藏加成
   const stats = store.getWallStats();
   assert.ok(stats.heroGuardTotal > 0);
   assert.equal(stats.heroGuardHpBonus, Math.round(stats.heroGuardTotal * 8));
-  assert.equal(stats.maxHp, stats.baseMaxHp + stats.heroGuardHpBonus + stats.nobilityHpBonus);
+  assert.equal(stats.maxHp, stats.baseMaxHp + stats.heroGuardHpBonus + stats.nobilityHpBonus + stats.collectionHpBonus);
 });
 
 test('M3-3.4 T-02: 9阶爵位晋升条件拦截（城墙等级/通关数/铜钱）与晋升后城防加成生效', () => {

@@ -8,6 +8,7 @@ import { ButtonFX } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
 import { LineupRecommendPopup } from './LineupRecommendPopup';
+import { LoreBondPopup } from './LoreBondPopup';
 import type { ModalQueue } from './ModalQueue';
 import {
   bindThrottleClick,
@@ -316,11 +317,24 @@ export class FormationView {
       }
     }
 
+    const lore = this.store.getLoreBondSummary(activeIds);
+    const bondParts: string[] = [];
+    if (bonds.activations.length > 0) bondParts.push(bonds.activations.map((b) => `${b.label}(${b.effectDesc})`).join(' · '));
+    if (lore.activeList.length > 0) bondParts.push(`典故：${lore.activeList.map((l) => `${l.name}(${l.deployedCount}/3)`).join(' · ')}`);
     const bondTxt =
-      bonds.activations.length > 0
-        ? `已激活：${bonds.activations.map((b) => `${b.label}(${b.effectDesc})`).join('  ')}`
-        : '提示：上阵同阵营 2 / 3 / 4 人独立激活强力羁绊';
-    createLabel(bondTxt, 15, '#FDE047', panel, 0, -90, 680, Label.HorizontalAlign.CENTER, '#1C100B', 2);
+      bondParts.length > 0
+        ? `已激活：${bondParts.join('  |  ')}`
+        : '提示：上阵同阵营或典故组合激活强力羁绊（点击查看）';
+    const bondBar = createNode('BondBar', 680, 28, panel, 0, -90);
+    createLabel(bondTxt, 14, '#FDE047', bondBar, 0, 0, 680, Label.HorizontalAlign.CENTER, '#1C100B', 2);
+    bindThrottleClick(bondBar, () => {
+      new LoreBondPopup(this.root, {
+        store: this.store,
+        previewTeamIds: activeIds,
+        onToast: this.deps.onToast,
+        onChanged: () => this.render(),
+      });
+    });
   }
 
   /** 3. 备选区（阵营筛选 + 已拥有英雄网格） */

@@ -165,6 +165,7 @@ export function createInitialSaveV2(nowMs: number = TimeService.now()): PlayerSa
       adCounts: {},
       skipConfirmKeys: [],
     },
+    loreCollectionClaimed: {},
 
     // V1 兼容镜像
     gold: 1200,
@@ -244,6 +245,7 @@ export function syncLegacyToV2(save: PlayerSaveData, nowMs: number = TimeService
   }
 
   if (!save.wall) save.wall = { lv: save.wallLevel ?? 1, traps: [null, null, null], nobilityLv: 1, lastSalaryDay: '' };
+  if (!save.loreCollectionClaimed) save.loreCollectionClaimed = {};
   save.wall.lv = save.wallLevel ?? 1;
   if (!save.wall.nobilityLv || save.wall.nobilityLv < 1) save.wall.nobilityLv = 1;
   if (typeof save.wall.lastSalaryDay !== 'string') save.wall.lastSalaryDay = '';

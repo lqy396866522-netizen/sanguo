@@ -369,6 +369,8 @@ export interface PlayerSaveData {
   bag?: Record<string, number>;
   settings?: PlayerSettings;
   daily?: DailySaveData;
+  /** M3-3.1：每套典故已领取的收藏奖励最高阶数（0~3） */
+  loreCollectionClaimed?: Record<string, number>;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
@@ -416,6 +418,95 @@ export interface TeamBondSummary {
   strategistControlBoost: number;   // 0.20
   strategistControlDurBonus: number;// 1.0s
   strategistActiveReduceUlt: boolean; // 每4次主动技，下次大招CD-3s
+}
+
+export type LoreBondId =
+  | 'lore_havoc_heaven'
+  | 'lore_fengshen'
+  | 'lore_west_demons'
+  | 'lore_gods_of_war'
+  | 'lore_heroines'
+  | 'lore_strategists';
+
+export interface LoreBondEffects {
+  teamAtkPct?: number;
+  critRate?: number;
+  critDmg?: number;
+  finalDmgPct?: number;
+  atkSpeedPct?: number;
+  skillDmgPct?: number;
+  skillCdReduce?: number;
+  dotDmgPct?: number;
+  statusTargetDmgPct?: number;
+  statusDurPct?: number;
+  ultHealWallPct?: number;
+  expMultBonus?: number;
+}
+
+export interface LoreCollectionTierConfig {
+  tier: 1 | 2 | 3;
+  label: string;
+  reqOwned: number;
+  reqStars: number;
+  atkPct: number;
+  wallHpPct: number;
+  rewardGem: number;
+}
+
+export interface LoreBondConfig {
+  id: LoreBondId;
+  name: string;
+  storyDesc: string;
+  heroIds: string[];
+  tier2Desc: string;
+  tier3Desc: string;
+  effects2: LoreBondEffects;
+  effects3: LoreBondEffects;
+  collectionTiers: LoreCollectionTierConfig[];
+}
+
+export interface LoreBondActivation {
+  id: LoreBondId;
+  name: string;
+  deployedCount: number;
+  requiredTotal: number;
+  tier: 0 | 2 | 3;
+  effectDesc: string;
+}
+
+export interface LoreCollectionStatus {
+  id: LoreBondId;
+  name: string;
+  ownedCount: number;
+  totalMembers: number;
+  totalStars: number;
+  achievedTier: 0 | 1 | 2 | 3;
+  claimedTier: number;
+  claimableGem: number;
+  atkPct: number;
+  wallHpPct: number;
+}
+
+export interface LoreBondSummary {
+  activations: LoreBondActivation[];
+  activeList: LoreBondActivation[];
+  collections: LoreCollectionStatus[];
+  collectionAtkPct: number;
+  collectionWallHpPct: number;
+  totalClaimableGem: number;
+  // 上阵典故汇总实战加成
+  teamAtkPct: number;
+  critRate: number;
+  critDmg: number;
+  finalDmgPct: number;
+  atkSpeedPct: number;
+  skillDmgPct: number;
+  skillCdReduce: number;
+  dotDmgPct: number;
+  statusTargetDmgPct: number;
+  statusDurPct: number;
+  ultHealWallPct: number;
+  expMultBonus: number;
 }
 
 export interface GachaPullItem {

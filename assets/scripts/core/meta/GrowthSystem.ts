@@ -1,6 +1,6 @@
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
 import { getNobilityConfig } from '../configs/NobilityConfigs.ts';
-import type { HeroSaveState, PlayerSaveData, Rarity, TeamBondSummary } from '../types.ts';
+import type { HeroSaveState, LoreBondSummary, PlayerSaveData, Rarity, TeamBondSummary } from '../types.ts';
 
 export const STAR_UP_SHARD_COSTS = [20, 40, 80, 120]; // 旧版只读常量保留兼容
 export const MAX_HERO_STARS = 5;
@@ -111,12 +111,12 @@ function getTierBonus(tier: number): number {
   return 1 + 0.02 * t + (t >= 12 ? 0.03 * (t - 11) : 0);
 }
 
-/** 计算英雄当前有效攻击力（V1 公式，含等级、星级、阶位） */
-export function calcHeroAtk(save: HeroSaveState): number {
+/** 计算英雄当前有效攻击力（V1 公式，含等级、星级、阶位及可选外部收藏/典故加成） */
+export function calcHeroAtk(save: HeroSaveState, externalAtkPct = 0): number {
   const cfg = HERO_MAP[save.id];
   if (!cfg) return 40;
   const lvPart = 1 + 0.08 * Math.max(0, save.level - 1);
-  return Math.round(cfg.baseAtk * lvPart * getStarMult(save.stars) * getTierBonus(save.tier));
+  return Math.round(cfg.baseAtk * lvPart * getStarMult(save.stars) * getTierBonus(save.tier) * (1 + Math.max(0, externalAtkPct)));
 }
 
 /** 计算英雄当前守护值（V1 公式：SR 基础 40，SSR ×1.25，R ×0.85，折算城墙血量） */
@@ -129,13 +129,13 @@ export function calcHeroGuard(save: HeroSaveState): number {
 }
 
 /** 计算单个英雄战力（V1 5.2 公式：(ATK×3 + GUARD) × (1 + 0.04×(技能总和-4))） */
-export function calcHeroPower(save: HeroSaveState): number {
+export function calcHeroPower(save: HeroSaveState, externalAtkPct = 0): number {
   const cfg = HERO_MAP[save.id];
   if (!cfg) return 0;
   const slv = save.skillLv ?? { basic: 1, skill: 1, ult: 1, passive: 1 };
   const skillSum = slv.basic + slv.skill + slv.ult + slv.passive;
   const skillMult = 1 + 0.04 * Math.max(0, skillSum - 4);
-  return Math.round((calcHeroAtk(save) * 3 + calcHeroGuard(save)) * skillMult);
+  return Math.round((calcHeroAtk(save, externalAtkPct) * 3 + calcHeroGuard(save)) * skillMult);
 }
 
 /** 计算全部已拥有英雄的总等级（用于门客总等级条与门客大师） */
@@ -147,15 +147,29 @@ export function calcTotalHeroLevel(save: PlayerSaveData): number {
   return sum;
 }
 
-/** 计算当前 5 人编队总战力（含 V2 阵营羁绊与城墙加成） */
-export function calcTeamPower(save: PlayerSaveData, bonds: TeamBondSummary): number {
+/** 计算当前 5 人编队总战力（含 V2 阵营羁绊、M3 典故羁绊/永久收藏与城墙加成） */
+export function calcTeamPower(save: PlayerSaveData, bonds: TeamBondSummary, lore?: LoreBondSummary): number {
+  const colAtkPct = lore?.collectionAtkPct ?? 0;
   let sum = 0;
   for (const id of save.team) {
     const hs = save.heroes[id];
-    if (hs) sum += calcHeroPower(hs);
+    if (hs) sum += calcHeroPower(hs, colAtkPct);
   }
-  const bondBonus = 1 + bonds.activations.length * 0.06 + bonds.generalCritRate * 0.5 + bonds.immortalSkillCdReduce * 0.5;
-  const wallBonus = save.wallLevel * 50;
+  const loreBonus = lore
+    ? lore.activeList.length * 0.05 +
+      lore.teamAtkPct * 0.6 +
+      lore.finalDmgPct * 0.8 +
+      lore.critRate * 0.5 +
+      lore.critDmg * 0.3 +
+      lore.atkSpeedPct * 0.5
+    : 0;
+  const bondBonus =
+    1 +
+    bonds.activations.length * 0.06 +
+    bonds.generalCritRate * 0.5 +
+    bonds.immortalSkillCdReduce * 0.5 +
+    loreBonus;
+  const wallBonus = Math.round(save.wallLevel * 50 * (1 + (lore?.collectionWallHpPct ?? 0)));
   return Math.round(sum * bondBonus + wallBonus);
 }
 
@@ -217,12 +231,15 @@ export function calcTotalWallBattleStats(
   wallLevel: number,
   nobilityLv: number,
   teamHeroSaves: HeroSaveState[],
+  collectionWallHpPct = 0,
 ): {
   baseMaxHp: number;
   heroGuardTotal: number;
   heroGuardHpBonus: number;
   nobilityBonusPct: number;
   nobilityHpBonus: number;
+  collectionBonusPct: number;
+  collectionHpBonus: number;
   maxHp: number;
   damageReduce: number;
   upgradeGold: number;
@@ -234,13 +251,17 @@ export function calcTotalWallBattleStats(
   const nobilityBonusPct = nobility.wallHpBonusPct;
   const subTotal = base.maxHp + heroGuardHpBonus;
   const nobilityHpBonus = Math.round(subTotal * nobilityBonusPct);
+  const collectionBonusPct = Math.max(0, collectionWallHpPct);
+  const collectionHpBonus = Math.round(subTotal * collectionBonusPct);
   return {
     baseMaxHp: base.maxHp,
     heroGuardTotal,
     heroGuardHpBonus,
     nobilityBonusPct,
     nobilityHpBonus,
-    maxHp: subTotal + nobilityHpBonus,
+    collectionBonusPct,
+    collectionHpBonus,
+    maxHp: subTotal + nobilityHpBonus + collectionHpBonus,
     damageReduce: base.damageReduce,
     upgradeGold: base.upgradeGold,
   };

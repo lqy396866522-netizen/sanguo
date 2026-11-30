@@ -72,6 +72,8 @@ test('M0-03 T-03: 防板凳红点疲劳（仅上阵 5 人可升级才亮 tab.her
   const store = new PlayerStore(createMemRepo());
   const { system, dispose } = createP0RedDotSystem(store);
   try {
+    // 领掉初始自带典故收藏奖励，避免干扰板凳红点隔离测试
+    store.claimAllLoreCollectionRewards();
     // 把上阵 5 人全部升到高阶高消费，先清空铜钱粮草
     store.resources.spend({ coin: store.resources.get('coin'), food: store.resources.get('food') }, 'clear');
     for (const hid of store.data.team) {

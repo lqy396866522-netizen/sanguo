@@ -170,12 +170,22 @@ export function createP0RedDotSystem(store: PlayerStore): {
     ['hero', 'store'],
   );
 
+  sys.registerLeaf(
+    'tab.hero.lore_bond',
+    () => {
+      const summary = store.getLoreBondSummary();
+      return summary.totalClaimableGem > 0 ? 1 : 0;
+    },
+    ['hero', 'store'],
+  );
+
   sys.registerParent('tab.hero', [
     'tab.hero.lineup_empty',
     'tab.hero.deployed_upgrade',
     'tab.hero.deployed_tier',
     'tab.hero.any_star',
     'tab.hero.any_new',
+    'tab.hero.lore_bond',
   ]);
 
   // ---------------- 招贤 Tab 叶子 ----------------

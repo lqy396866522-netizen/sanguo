@@ -1,9 +1,10 @@
 import { AD_DAILY_LIMITS, type AdSceneKey } from '../core/AdService.ts';
 import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
+import { LORE_BOND_CONFIGS, LORE_BOND_MAP } from '../core/configs/LoreBondConfigs.ts';
 import { getNextNobilityConfig, getNobilityConfig } from '../core/configs/NobilityConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
-import { evaluateTeamBonds } from '../core/meta/BondSystem.ts';
+import { evaluateLoreBonds, evaluateTeamBonds } from '../core/meta/BondSystem.ts';
 import { computeBestLineup } from '../core/meta/FormationAdvisor.ts';
 import {
   buyFactionShopItem,
@@ -65,6 +66,8 @@ import { TimeService } from '../core/TimeService.ts';
 import type {
   GachaPullItem,
   HeroSaveState,
+  LoreBondId,
+  LoreBondSummary,
   PlayerSaveData,
   SkillPointTarget,
   TeamBondSummary,
@@ -318,8 +321,16 @@ export class PlayerStore {
     return evaluateTeamBonds(this.state.team);
   }
 
+  getLoreBondSummary(teamIds?: string[]): LoreBondSummary {
+    return evaluateLoreBonds(
+      teamIds ?? this.state.team,
+      this.state.heroes,
+      this.state.loreCollectionClaimed ?? {},
+    );
+  }
+
   getTeamPower(): number {
-    return calcTeamPower(this.state, this.getTeamBonds());
+    return calcTeamPower(this.state, this.getTeamBonds(), this.getLoreBondSummary());
   }
 
   getTeamHeroSaves(): HeroSaveState[] {
@@ -341,7 +352,57 @@ export class PlayerStore {
   }
 
   getWallStats() {
-    return calcTotalWallBattleStats(this.state.wallLevel, this.getNobilityLevel(), this.getTeamHeroSaves());
+    const lore = this.getLoreBondSummary();
+    return calcTotalWallBattleStats(
+      this.state.wallLevel,
+      this.getNobilityLevel(),
+      this.getTeamHeroSaves(),
+      lore.collectionWallHpPct,
+    );
+  }
+
+  /** M3-3.1：领取单套典故永久收藏里程碑元宝奖励 */
+  claimLoreCollectionReward(loreId: LoreBondId): { ok: boolean; message: string; rewardGem: number } {
+    const cfg = LORE_BOND_MAP[loreId];
+    if (!cfg) return { ok: false, message: '典故配置不存在', rewardGem: 0 };
+    const summary = this.getLoreBondSummary();
+    const col = summary.collections.find((c) => c.id === loreId);
+    if (!col || col.achievedTier <= col.claimedTier || col.claimableGem <= 0) {
+      return { ok: false, message: '暂无可领取的典故收藏奖励', rewardGem: 0 };
+    }
+    if (!this.state.loreCollectionClaimed) this.state.loreCollectionClaimed = {};
+    this.state.loreCollectionClaimed[loreId] = col.achievedTier;
+    const rewardGem = col.claimableGem;
+    this.resources.add({ gem: rewardGem }, `lore_collection_${loreId}`, true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `【${cfg.name}】收藏激活！获得元宝 ×${rewardGem}`,
+      rewardGem,
+    };
+  }
+
+  /** M3-3.1：一键领取全部已达标典故收藏元宝奖励 */
+  claimAllLoreCollectionRewards(): { ok: boolean; message: string; totalGem: number } {
+    const summary = this.getLoreBondSummary();
+    let totalGem = 0;
+    if (!this.state.loreCollectionClaimed) this.state.loreCollectionClaimed = {};
+    for (const col of summary.collections) {
+      if (col.achievedTier > col.claimedTier && col.claimableGem > 0) {
+        this.state.loreCollectionClaimed[col.id] = col.achievedTier;
+        totalGem += col.claimableGem;
+      }
+    }
+    if (totalGem <= 0) {
+      return { ok: false, message: '暂无可领取的典故收藏奖励', totalGem: 0 };
+    }
+    this.resources.add({ gem: totalGem }, 'lore_collection_claim_all', true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `一键领取典故收藏奖励成功！获得元宝 ×${totalGem}`,
+      totalGem,
+    };
   }
 
   selectStage(stageId: number): void {

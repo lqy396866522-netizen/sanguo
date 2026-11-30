@@ -212,6 +212,7 @@ export class BattleView extends Component {
       stageId,
       teamSaves: store.getTeamHeroSaves(),
       bonds: store.getTeamBonds(),
+      loreBonds: store.getLoreBondSummary(),
       wallMaxHp: wall.maxHp,
       wallDamageReduce: wall.damageReduce,
       heroAtkCalculator: calcHeroAtk,

@@ -1,6 +1,6 @@
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
 import type { HeroRole, PlayerSaveData } from '../types.ts';
-import { evaluateTeamBonds } from './BondSystem.ts';
+import { evaluateLoreBonds, evaluateTeamBonds } from './BondSystem.ts';
 import { calcHeroPower } from './GrowthSystem.ts';
 
 export interface RecommendedLineup {
@@ -58,11 +58,15 @@ export const RECOMMENDED_LINEUPS: RecommendedLineup[] = [
 
 function getBondEstimateBonus(heroIds: string[]): number {
   const bonds = evaluateTeamBonds(heroIds);
+  const lore = evaluateLoreBonds(heroIds, {});
   let bonus = 0;
   for (const act of bonds.activations) {
     if (act.tier === 2) bonus += 0.03;
     else if (act.tier === 3) bonus += 0.06;
     else if (act.tier === 4) bonus += 0.10;
+  }
+  for (const act of lore.activeList) {
+    bonus += act.tier === 3 ? 0.07 : 0.035;
   }
   return bonus;
 }

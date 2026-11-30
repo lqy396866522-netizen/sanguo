@@ -20,6 +20,7 @@ import { AudioManager } from './AudioManager';
 import { BatchStarPopup } from './BatchStarPopup';
 import { GuideTargetRegistry } from './GuideOverlay';
 import { HeroDetailView } from './HeroDetailView';
+import { LoreBondPopup } from './LoreBondPopup';
 import type { ModalQueue } from './ModalQueue';
 import {
   bindLongPressRepeat,
@@ -215,17 +216,21 @@ export class HeroTeamView {
       }
     }
 
+    const lore = this.store.getLoreBondSummary();
+    const parts: string[] = [];
+    if (bonds.activations.length > 0) parts.push(bonds.activations.map((b) => `${b.label}(${b.effectDesc})`).join(' · '));
+    if (lore.activeList.length > 0) parts.push(`典故：${lore.activeList.map((l) => `${l.name}(${l.deployedCount}/3)`).join(' · ')}`);
     const bondSummary =
-      bonds.activations.length > 0
-        ? `已激活羁绊：${bonds.activations.map((b) => `${b.label}(${b.effectDesc})`).join('  ')}`
-        : '上阵同阵营 2 / 3 / 4 人独立激活羁绊（点击查看详情）';
+      parts.length > 0
+        ? `已激活：${parts.join('  |  ')}`
+        : '上阵同阵营或典故组合激活强力羁绊（点击查看）';
     const bondBar = createNode('BondBar', 680, 28, teamPanel, 0, -68);
-    createLabel(bondSummary, 15, '#FDE047', bondBar, 0, 0, 670, Label.HorizontalAlign.CENTER, '#1C100B', 2);
+    createLabel(bondSummary, 14, '#FDE047', bondBar, 0, 0, 670, Label.HorizontalAlign.CENTER, '#1C100B', 2);
     bindThrottleClick(bondBar, () => {
-      this.deps.modalQueue?.showRule({
-        title: '阵营羁绊说明',
-        content:
-          '同场 2 / 3 / 4 名同阵营门客独立激活档位：\n• 仙神：大招CD降低 / 主动技CD降低 / 大招后攻速提升\n• 妖灵：持续伤害延长 / 持续伤害提升 / 死亡引爆\n• 名将：暴击率提升 / 暴击伤害提升 / 斩杀残血增伤\n• 奇谋：技能范围扩大 / 控制增伤与延长 / 主动技减大招CD',
+      new LoreBondPopup(this.root.parent ?? this.root, {
+        store: this.store,
+        onToast: this.deps.onToast,
+        onChanged: () => this.render(),
       });
     });
   }
@@ -281,11 +286,13 @@ export class HeroTeamView {
         label: '羁绊',
         short: '绊',
         color: '#F472B6',
-        onClick: () =>
-          this.deps.modalQueue?.showRule({
-            title: '阵营羁绊总览',
-            content: '当前已支持 4 大阵营（仙神/妖灵/名将/奇谋）2/3/4 人独立羁绊，典故羁绊将于 P1 阶段开放。',
-          }),
+        onClick: () => {
+          new LoreBondPopup(this.root.parent ?? this.root, {
+            store: this.store,
+            onToast: this.deps.onToast,
+            onChanged: () => this.render(),
+          });
+        },
       },
       {
         key: 'tool_master',
@@ -308,6 +315,10 @@ export class HeroTeamView {
         if (fb.isValid) fb.active = false;
       });
       createLabel(t.label, 15, '#FFFFFF', btn, 0, -24, 96, Label.HorizontalAlign.CENTER, '#1C100B', 2.5, true);
+      if (t.key === 'tool_bond' && this.store.getLoreBondSummary().totalClaimableGem > 0) {
+        const dot = createNode('RedDot', 18, 18, btn, 32, 26);
+        void ArtAssetManager.inst.applyToNode(dot, 'resources', 'art/icons/icon_red_dot');
+      }
       bindThrottleClick(btn, t.onClick);
     });
   }

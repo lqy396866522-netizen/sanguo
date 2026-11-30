@@ -27,6 +27,7 @@ import type {
   EnemyRuntime,
   HeroRuntime,
   HeroSaveState,
+  LoreBondSummary,
   MonsterId,
   ProjectileRuntime,
   ReactionKind,
@@ -62,6 +63,7 @@ export interface BattleInitInput {
   stageId: number;
   teamSaves: HeroSaveState[];
   bonds: TeamBondSummary;
+  loreBonds?: LoreBondSummary;
   wallMaxHp: number;
   wallDamageReduce: number;
   heroAtkCalculator: (save: HeroSaveState) => number;
@@ -114,7 +116,9 @@ export class BattleWorld {
   readonly stage: StageConfig;
   readonly weather: WeatherConfig;
   readonly bonds: TeamBondSummary;
+  readonly loreBonds?: LoreBondSummary;
   readonly rng: SeededRng;
+  private loreUltHealCd = 0;
 
   status: BattleStatus = 'running';
   autoUlt = true;
@@ -214,6 +218,7 @@ export class BattleWorld {
     this.stage = getStageConfig(input.stageId);
     this.weather = getWeatherConfig(input.weatherOverride ?? this.stage.weatherId);
     this.bonds = input.bonds;
+    this.loreBonds = input.loreBonds;
     this.rng = new SeededRng(input.seed ?? Date.now());
     this.autoUlt = input.autoUlt ?? true;
     this.allowAdPerkActions = input.allowAdPerkActions ?? true;
@@ -235,7 +240,8 @@ export class BattleWorld {
       if (!cfg) return;
       uniqueFactions.add(cfg.faction);
       if (cfg.id === 'wuzetian') hasWuzetian = true;
-      const baseAtk = input.heroAtkCalculator(save);
+      const loreAtkMult = 1 + (this.loreBonds?.collectionAtkPct ?? 0);
+      const baseAtk = Math.round(input.heroAtkCalculator(save) * loreAtkMult);
       this.heroes.push({
         slotIndex: idx,
         config: cfg,
@@ -836,8 +842,9 @@ export class BattleWorld {
   // ============================================================
 
   private updateHeroes(dt: number): void {
+    if (this.loreUltHealCd > 0) this.loreUltHealCd = Math.max(0, this.loreUltHealCd - dt);
     const hasEnemy = this.enemies.length > 0;
-    const genSpeed = this.getTraitLevel('gen_team_speed') * 0.12;
+    const genSpeed = this.getTraitLevel('gen_team_speed') * 0.12 + (this.loreBonds?.atkSpeedPct ?? 0);
     const immortalUltSpeed = this.immortalUltSpeedTimer > 0 ? this.bonds.immortalUltAtkSpeedBuff : 0;
 
     for (const hero of this.heroes) {
@@ -925,6 +932,15 @@ export class BattleWorld {
     // 仙神 4 人羁绊：释放大招后 3s 内，全队攻速 +20%
     if (this.bonds.immortalUltAtkSpeedBuff > 0) {
       this.immortalUltSpeedTimer = 3.0;
+    }
+    // 巾帼风华 3 人典故：大招回复城墙血量（CD 8s）
+    if ((this.loreBonds?.ultHealWallPct ?? 0) > 0 && this.loreUltHealCd <= 0) {
+      this.loreUltHealCd = 8.0;
+      const healAmt = Math.round(this.wallMaxHp * (this.loreBonds?.ultHealWallPct ?? 0));
+      if (healAmt > 0 && this.wallHp < this.wallMaxHp) {
+        this.wallHp = Math.min(this.wallMaxHp, this.wallHp + healAmt);
+        this.totalHealAndShield += healAmt;
+      }
     }
 
     this.castSkill(hero, hero.config.ultimate, target, true, false);
@@ -1415,8 +1431,13 @@ export class BattleWorld {
       return;
     }
 
-    // 1. 加攻区（区内相加）：女帝圣旨 + 女帝被动 + 通用词条 + 个体条件加攻
-    let atkZone = 1 + this.teamBuffAtkPct + this.wuzetianPassiveAtkPct + this.getTraitLevel('gen_team_atk') * 0.12;
+    // 1. 加攻区（区内相加）：女帝圣旨 + 女帝被动 + 通用词条 + 战神三杰典故 + 个体条件加攻
+    let atkZone =
+      1 +
+      this.teamBuffAtkPct +
+      this.wuzetianPassiveAtkPct +
+      this.getTraitLevel('gen_team_atk') * 0.12 +
+      (this.loreBonds?.teamAtkPct ?? 0);
     if (isBasic && hero.config.id === 'wukong' && hero.wukongBasicBuffTimer > 0) atkZone += 0.35;
     if (isBasic && hero.config.id === 'taiyin' && (enemy.statuses.slow || enemy.statuses.freeze)) atkZone += 0.2;
     if (hero.config.id === 'baigu' && enemy.statuses.poison) atkZone += 0.15;
@@ -1458,6 +1479,15 @@ export class BattleWorld {
 
     // 4. 终伤区（克制相乘）
     let finalZone = 1.0;
+    if ((this.loreBonds?.finalDmgPct ?? 0) > 0) {
+      finalZone *= 1 + (this.loreBonds?.finalDmgPct ?? 0);
+    }
+    if (!isBasic && (this.loreBonds?.skillDmgPct ?? 0) > 0) {
+      finalZone *= 1 + (this.loreBonds?.skillDmgPct ?? 0);
+    }
+    if ((this.loreBonds?.statusTargetDmgPct ?? 0) > 0 && (enemy.statuses.burn || enemy.statuses.poison)) {
+      finalZone *= 1 + (this.loreBonds?.statusTargetDmgPct ?? 0);
+    }
     const hpRatio = enemy.hp / enemy.maxHp;
     if (hpRatio < 0.3) {
       if (this.bonds.generalLowHpDmgPct > 0) finalZone *= 1 + this.bonds.generalLowHpDmgPct;
@@ -1688,7 +1718,7 @@ export class BattleWorld {
 
     if (kind === 'burn' || kind === 'poison') {
       const weatherDurMult = kind === 'burn' ? this.weather.burnDurMult : 1.0;
-      const dur = duration * (1 + this.bonds.demonDotDurationPct) * weatherDurMult;
+      const dur = duration * (1 + this.bonds.demonDotDurationPct + (this.loreBonds?.statusDurPct ?? 0)) * weatherDurMult;
       const maxStacks = kind === 'burn'
         ? (this.getTraitLevel('g_nezha') >= 3 ? 4 : 3)
         : (this.getTraitLevel('g_baigu') >= 3 ? 4 : 3);
@@ -1792,7 +1822,7 @@ export class BattleWorld {
 
   private updateEnemies(dt: number): void {
     const alive: EnemyRuntime[] = [];
-    const dotBonus = 1 + this.bonds.demonDotDmgPct + (this.getTraitLevel('r_baigu') >= 3 ? 0.25 : 0);
+    const dotBonus = 1 + this.bonds.demonDotDmgPct + (this.loreBonds?.dotDmgPct ?? 0) + (this.getTraitLevel('r_baigu') >= 3 ? 0.25 : 0);
 
     // 定期刷新敌军光环（妖卒队长鼓舞 / 妖医每秒回 3% 血 / 妖鼓手减伤 15%）
     this.auraRefreshTimer -= dt;
@@ -2034,7 +2064,8 @@ export class BattleWorld {
     if (rawExp <= 0) return 0;
     const delta = this.getExpectedBattleLevel() - this.battleLevel;
     const catchupMul = delta >= 3 ? 2.0 : delta >= 2 ? 1.5 : delta >= 1 ? 1.2 : 1.0;
-    const gained = Math.round(rawExp * catchupMul * 100) / 100;
+    const loreExpMult = 1 + (this.loreBonds?.expMultBonus ?? 0);
+    const gained = Math.round(rawExp * catchupMul * loreExpMult * 100) / 100;
     this.exp = Math.round((this.exp + gained) * 100) / 100;
     if (allowLevelUp && this.status === 'running' && this.battleLevel < MAX_BATTLE_LEVEL && this.exp >= this.expToNext) {
       this.triggerLevelUp();
@@ -2191,8 +2222,8 @@ export class BattleWorld {
     for (const h of this.heroes) {
       const id = h.config.id;
       const fac = h.config.faction;
-      let extraCrit = this.bonds.generalCritRate + genCritRate;
-      let extraCritDmg = this.bonds.generalCritDmg + genCritDmg;
+      let extraCrit = this.bonds.generalCritRate + genCritRate + (this.loreBonds?.critRate ?? 0);
+      let extraCritDmg = this.bonds.generalCritDmg + genCritDmg + (this.loreBonds?.critDmg ?? 0);
       if (fac === 'general' && bondGeneralLv > 0) {
         extraCritDmg += bondGeneralLv * 0.2;
       }
@@ -2222,7 +2253,7 @@ export class BattleWorld {
       const facCdBonus =
         (fac === 'immortal' ? bondImmortalLv * 0.05 : 0) +
         (fac === 'strategist' ? bondStrategistLv * 0.06 : 0);
-      let skillCd = h.config.activeSkill.cooldown * (1 - Math.min(0.55, this.bonds.immortalSkillCdReduce + genCd + facCdBonus));
+      let skillCd = h.config.activeSkill.cooldown * (1 - Math.min(0.55, this.bonds.immortalSkillCdReduce + genCd + facCdBonus + (this.loreBonds?.skillCdReduce ?? 0)));
       const bLv = this.getTraitLevel(`b_${id}`);
       if (bLv >= 3) {
         if (['wukong', 'nezha', 'daji', 'niumowang', 'panguan', 'mulan', 'zhuge', 'libai'].includes(id)) {
