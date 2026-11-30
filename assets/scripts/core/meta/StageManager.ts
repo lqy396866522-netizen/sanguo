@@ -2,7 +2,7 @@ import { GUIDE_TASK_CONFIGS, type GuideTaskConfig } from '../configs/GuideTaskCo
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
 import { getChapterChestRewards, getStageConfig, STAGE_CONFIGS } from '../configs/StageConfigs.ts';
 import type { ResourceManager } from '../ResourceManager.ts';
-import type { PlayerSaveData, TeamBondSummary } from '../types.ts';
+import type { LoreBondSummary, PlayerSaveData, TeamBondSummary } from '../types.ts';
 import {
   calcHeroPower,
   calcTeamPower,
@@ -326,8 +326,12 @@ export function calcPowerBreakdown(
   save: PlayerSaveData,
   bonds: TeamBondSummary,
   resources: ResourceManager,
+  lore?: LoreBondSummary,
+  extraAtkPct = 0,
+  extraWallHpPct = 0,
 ): PowerBreakdownReport {
-  const totalPower = Math.max(1, calcTeamPower(save, bonds));
+  const totalPower = Math.max(1, calcTeamPower(save, bonds, lore, extraAtkPct, extraWallHpPct));
+  const colAtkPct = (lore?.collectionAtkPct ?? 0) + Math.max(0, extraAtkPct);
   let heroLevelPart = 0;
   let heroStarPart = 0;
   let heroTierPart = 0;
@@ -335,7 +339,7 @@ export function calcPowerBreakdown(
   for (const id of save.team) {
     const hs = save.heroes[id];
     if (!hs) continue;
-    const p = calcHeroPower(hs);
+    const p = calcHeroPower(hs, colAtkPct);
     // 按成长权重拆解估算构成占比
     const lvWeight = 0.52;
     const starWeight = Math.min(0.32, 0.14 + (hs.stars - 1) * 0.05);
@@ -345,8 +349,12 @@ export function calcPowerBreakdown(
     heroTierPart += Math.round(p * tierWeight);
   }
 
-  const bondPart = bonds.activations.length * 420;
-  const wallPart = Math.round(calcWallStats(save.wallLevel).maxHp * 0.25);
+  let lordSkillPart = 0;
+  for (const sid of save.lordSkills?.equipped ?? []) {
+    lordSkillPart += Math.max(0, (save.lordSkills?.levels?.[sid] ?? 1) - 1) * 60;
+  }
+  const bondPart = bonds.activations.length * 420 + (lore?.activeList.length ?? 0) * 320;
+  const wallPart = Math.round(calcWallStats(save.wallLevel).maxHp * 0.25) + lordSkillPart;
   const sum = Math.max(1, heroLevelPart + heroStarPart + heroTierPart + bondPart + wallPart);
 
   const items: PowerBreakdownItem[] = [

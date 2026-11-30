@@ -1485,7 +1485,16 @@ export class PlayerStore {
 
   /** 战力构成占比 + 性价比前 3 提升途径 */
   getPowerBreakdown() {
-    return calcPowerBreakdown(this.state, this.getTeamBonds(), this.resources);
+    const codex = this.getCodexSummary();
+    const master = this.getHeroMasterSummary();
+    return calcPowerBreakdown(
+      this.state,
+      this.getTeamBonds(),
+      this.resources,
+      this.getLoreBondSummary(),
+      codex.factionAtkPct + master.totalAtkPct,
+      codex.factionWallHpPct + master.totalWallHpPct,
+    );
   }
 
   /** 修改玩家昵称（首次免费，二次起 200 元宝；2~8 字） */

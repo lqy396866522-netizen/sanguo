@@ -64,6 +64,7 @@ test('M3-3.1 T-02: 永久收藏3阶判定、跨阶一次性领元宝、防重复
   assert.ok(lore.collectionWallHpPct >= 0.08);
   assert.ok(store.getWallStats().maxHp > baseWall);
   assert.ok(store.getTeamPower() > basePower);
+  assert.equal(store.getPowerBreakdown().totalPower, store.getTeamPower());
 
   const gemBefore = store.resources.get('gem');
   const claimRes = store.claimLoreCollectionReward('lore_strategists');

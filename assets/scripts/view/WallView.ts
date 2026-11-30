@@ -120,14 +120,18 @@ export class WallView {
       2.5,
       true,
     );
+    const extraTxt =
+      stats.collectionHpBonus > 0
+        ? ` + 收藏图鉴大师 ${formatNum(stats.collectionHpBonus)} (+${Math.round(stats.collectionBonusPct * 100)}%)`
+        : '';
     createLabel(
-      `基础城墙 ${formatNum(stats.baseMaxHp)}  +  上阵守护折算 ${formatNum(stats.heroGuardHpBonus)}  +  爵位加成 ${formatNum(stats.nobilityHpBonus)} (+${Math.round(stats.nobilityBonusPct * 100)}%)`,
-      16,
+      `基础 ${formatNum(stats.baseMaxHp)} + 守护 ${formatNum(stats.heroGuardHpBonus)} + 爵位 ${formatNum(stats.nobilityHpBonus)} (+${Math.round(stats.nobilityBonusPct * 100)}%)${extraTxt}`,
+      14,
       '#E2E8F0',
       formulaBox,
       0,
       -10,
-      636,
+      646,
       Label.HorizontalAlign.LEFT,
       '#1C100B',
       2,
