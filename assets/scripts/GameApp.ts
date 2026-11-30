@@ -20,6 +20,7 @@ import { ButtonFX } from './fx';
 import { ArtAssetManager } from './view/ArtAssetManager';
 import { AudioManager } from './view/AudioManager';
 import { BagView } from './view/BagView';
+import { BarracksPopup } from './view/BarracksPopup';
 import { BattleView } from './view/BattleView';
 import { FormationView } from './view/FormationView';
 import { GachaView } from './view/GachaView';
@@ -515,6 +516,14 @@ export class GameApp extends Component {
           },
           onOpenAcademy: () => {
             new ResearchPopup(this.modalLayer, {
+              store: this.store,
+              modalQueue: this.modalQueue,
+              onToast: toast,
+              onChanged: () => this.tabViews.town?.render(),
+            });
+          },
+          onOpenBarracks: () => {
+            new BarracksPopup(this.modalLayer, {
               store: this.store,
               modalQueue: this.modalQueue,
               onToast: toast,

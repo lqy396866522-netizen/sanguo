@@ -98,7 +98,7 @@
 |---|---|---|---|---|
 | 4.1 | 城镇框架（9 建筑） | 府邸/书院/招贤馆/集市/伐木场/铁矿/钱庄/粮仓/兵营、气泡收取、队列与加速（[22_town_system.md](file:///e:/sanguo/sanguo/docs/features/22_town_system.md)） | 🟢 已验收推送 | 01, 02, 3.4 |
 | 4.2 | 书院研究（10 项） | 兵法（博览兵书/去芜存菁/军令如山/号令三军/运筹帷幄）/ 天时（观星/趋吉避凶，被动增减益）/ 经济（勤耕/广积/节流）；即时研究、按书院等级解锁（[27_academy_research.md](file:///e:/sanguo/sanguo/docs/features/27_academy_research.md)） | 🟢 已验收推送 | 4.1, 12, 13 |
-| 4.3 | 兵营与守城兵 | 刀盾/弓弩/重甲造兵、战前选择携带、开局转城墙护盾、胜利返还 50% | 🆕 未开发 | 4.1, 08 |
+| 4.3 | 兵营与守城兵 | 刀盾/弓弩/重甲即时造兵、战前携带、开局转城墙护盾（封顶 30%）、胜利返还 50%、失败全损（[28_barracks.md](file:///e:/sanguo/sanguo/docs/features/28_barracks.md)） | 🟢 已验收推送 | 4.1, 08 |
 | 4.4 | 日常任务与签到 | 每日 0:00 重置、活跃度宝箱、7/30 日签到（[23_daily_and_signin.md](file:///e:/sanguo/sanguo/docs/features/23_daily_and_signin.md)） | 🟢 已验收推送 | 01, 03 |
 | 4.5 | 邮件系统 | 系统/奖励邮件、一键领取、一键已读、30 天到期附件自动转背包（[24_mail_system.md](file:///e:/sanguo/sanguo/docs/features/24_mail_system.md)） | 🟢 已验收推送 | 01, 11 |
 | 4.6 | 集市商店 | 每日 6 格货架（铜钱/元宝定价、每格限购）、免费 1 次 + 元宝 5 次刷新（20/40/60/80/100）、集市 Lv.3/Lv.6 解锁 8/7 折货架、元宝商品二次确认、跨天重置（[25_market_shop.md](file:///e:/sanguo/sanguo/docs/features/25_market_shop.md)） | 🟢 已验收推送 | 02, 03 |

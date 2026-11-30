@@ -319,6 +319,19 @@ export interface MarketSaveData {
   slots: MarketSlotSave[];
 }
 
+// ==================== M4-4.3 兵营与守城兵 ====================
+
+export type TroopId = 'shield' | 'archer' | 'heavy';
+
+export interface BarracksSaveData {
+  /** 各兵种库存 */
+  stock: Partial<Record<TroopId, number>>;
+  /** 下一场战斗计划携带数量 */
+  carry: Partial<Record<TroopId, number>>;
+  /** 已投入当前战斗的兵（开局扣除后写入；结算时返还一半并清空） */
+  inBattle: Partial<Record<TroopId, number>>;
+}
+
 // ==================== M4-4.2 书院研究 ====================
 
 export type ResearchId =
@@ -537,6 +550,8 @@ export interface PlayerSaveData {
   cloud?: CloudMetaSaveData;
   /** M4-4.2：书院研究等级 */
   research?: ResearchSaveData;
+  /** M4-4.3：守城兵营库存与携带方案 */
+  barracks?: BarracksSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;

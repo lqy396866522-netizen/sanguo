@@ -22,6 +22,7 @@ export interface TownViewDeps {
   onRouteGacha: () => void;
   onOpenMarket?: () => void;
   onOpenAcademy?: () => void;
+  onOpenBarracks?: () => void;
   redDot?: RedDotSystem;
 }
 
@@ -224,6 +225,7 @@ export class TownView {
       onRouteGacha: this.deps.onRouteGacha,
       onOpenMarket: this.deps.onOpenMarket,
       onOpenAcademy: this.deps.onOpenAcademy,
+      onOpenBarracks: this.deps.onOpenBarracks,
       onChanged: () => this.render(),
     });
   }

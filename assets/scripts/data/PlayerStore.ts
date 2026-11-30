@@ -37,6 +37,18 @@ import {
   sweepExpiredMails,
 } from '../core/meta/MailSystem.ts';
 import {
+  autoCarryBest,
+  buildBarracksSummary,
+  clearCarry,
+  clearStaleInBattle,
+  consumeForBattle,
+  setCarry,
+  settleTroopsAfterBattle,
+  trainTroops,
+  type BarracksActionResult,
+  type BarracksSummary,
+} from '../core/meta/BarracksSystem.ts';
+import {
   buildResearchSummary,
   getResearchBattleBonus,
   upgradeResearch,
@@ -154,6 +166,7 @@ import type {
   RankBoardId,
   ResearchBattleBonus,
   ResearchId,
+  TroopId,
   SigninSummary,
   SkillPointTarget,
   TeamBondSummary,
@@ -263,6 +276,9 @@ export class PlayerStore {
         else this.state.team.push('wukong');
       }
     }
+
+    // M4-4.3：清理上次中途退出/杀进程残留的已投入守城兵（视为已损失）
+    clearStaleInBattle(this.state);
 
     // 启动时做一次时间回退与跨天检测
     this.checkTimeAndDailyReset(nowMs);
@@ -1650,6 +1666,8 @@ export class PlayerStore {
   } {
     const stage = getStageConfig(stageId);
     const st = ensureStageSave(this.state);
+    // M4-4.3：结算守城兵（胜利返还一半，失败全损；两种情况都清空 inBattle 防重复返还）
+    settleTroopsAfterBattle(this.state, victory);
     if (victory) {
       const firstClear = stageId > this.state.maxClearedStage;
       let gold = stage.rewardGold;
@@ -2547,5 +2565,42 @@ export class PlayerStore {
   /** 战斗开局读取的研究加成 */
   getResearchBattleBonus(): ResearchBattleBonus {
     return getResearchBattleBonus(this.state);
+  }
+
+  // ==================== M4-4.3 兵营与守城兵 ====================
+
+  getBarracksSummary(): BarracksSummary {
+    return buildBarracksSummary(this.state);
+  }
+
+  trainTroops(id: TroopId, quantity: number): BarracksActionResult {
+    const res = trainTroops(this.state, this.resources, id, quantity);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  setTroopCarry(id: TroopId, qty: number): BarracksActionResult {
+    const res = setCarry(this.state, id, qty);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  autoCarryTroops(): BarracksActionResult {
+    const res = autoCarryBest(this.state);
+    this.persist(true);
+    return res;
+  }
+
+  clearTroopCarry(): BarracksActionResult {
+    const res = clearCarry(this.state);
+    this.persist(true);
+    return res;
+  }
+
+  /** 战斗开局：扣除携带的守城兵并立即落盘，返回开局护盾比例 */
+  consumeTroopsForBattle(): { shieldPct: number; troopCount: number } {
+    const r = consumeForBattle(this.state);
+    this.persist(true);
+    return { shieldPct: r.shieldPct, troopCount: r.troopCount };
   }
 }

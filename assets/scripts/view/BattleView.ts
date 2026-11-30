@@ -138,6 +138,8 @@ export class BattleView extends Component {
   private autoPerk = false;
   private autoBtnNode!: Node;
   private perkAutoTimer: ReturnType<typeof setInterval> | null = null;
+  /** M4-4.3：开局守城兵提示，布局完成后展示 */
+  private pendingStartToast = '';
 
   // 长按查射程状态
   private holdingSlot = -1;
@@ -213,6 +215,8 @@ export class BattleView extends Component {
     this.autoPerk = Boolean(store.data.settings?.autoPerk);
     const autoUltInit = store.data.settings?.autoUlt ?? store.data.settings?.autoBattle ?? true;
     const master = store.getHeroMasterSummary();
+    // M4-4.3 守城兵：开局扣兵并转城墙护盾
+    const troops = store.consumeTroopsForBattle();
     this.world = new BattleWorld({
       stageId,
       teamSaves: store.getTeamHeroSaves(),
@@ -226,13 +230,21 @@ export class BattleView extends Component {
       heroAtkCalculator: calcHeroAtk,
       autoUlt: autoUltInit,
       research: store.getResearchBattleBonus(),
+      startWallShieldPct: troops.shieldPct,
     });
+    if (troops.troopCount > 0) {
+      this.pendingStartToast = `携带守城兵 ${troops.troopCount}，开局护盾 +${(troops.shieldPct * 100).toFixed(1)}%`;
+    }
 
     FloatText.warmup(24);
     ArtAssetManager.inst.preloadBattleEnv(this.world.stage.chapter);
     this.preloadEnemyAndStatusArt();
     AudioManager.inst.playBgm('bgm_battle');
     this.buildLayout();
+    if (this.pendingStartToast) {
+      showToast(this.modalLayer, this.pendingStartToast);
+      this.pendingStartToast = '';
+    }
     this.refreshHud();
   }
 

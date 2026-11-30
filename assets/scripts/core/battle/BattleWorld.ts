@@ -80,6 +80,8 @@ export interface BattleInitInput {
   weatherOverride?: WeatherId;
   /** M4-4.2：书院研究加成（局内词条/军令/集火/天时） */
   research?: ResearchBattleBonus;
+  /** M4-4.3：守城兵开局护盾（占城墙最大血量比例） */
+  startWallShieldPct?: number;
   seed?: number;
   /** 离线校准用：靶场木桩模式或临时覆盖参数 */
   rangeTestMode?: boolean;
@@ -271,6 +273,9 @@ export class BattleWorld {
 
     this.wallMaxHp = Math.round(input.wallMaxHp);
     this.wallHp = this.wallMaxHp;
+    if (input.startWallShieldPct && input.startWallShieldPct > 0) {
+      this.wallShield = Math.min(Math.round(this.wallMaxHp * input.startWallShieldPct), Math.round(this.wallMaxHp * 0.5));
+    }
     this.wallDamageReduce = Math.min(0.5, Math.max(0, input.wallDamageReduce));
 
     // 初始化 3 槽主公技

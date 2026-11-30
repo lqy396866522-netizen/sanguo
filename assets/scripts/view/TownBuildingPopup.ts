@@ -28,6 +28,8 @@ export interface TownBuildingPopupOptions {
   onOpenMarket?: () => void;
   /** 书院建筑「前往书院」：关闭本弹窗后由外层打开书院研究 */
   onOpenAcademy?: () => void;
+  /** 兵营建筑「前往兵营」：关闭本弹窗后由外层打开守城兵营 */
+  onOpenBarracks?: () => void;
   onChanged?: () => void;
 }
 
@@ -170,6 +172,8 @@ export class TownBuildingPopup {
             ? '功能状态：集市已开放，每日刷新货架，升级解锁折扣货架'
             : b.id === 'academy'
               ? '功能状态：书院已开放，可研究兵法/天时/经济 10 项科技'
+              : b.id === 'barracks'
+                ? '功能状态：兵营已开放，可造守城兵并携带出战，开局转城墙护盾'
             : '功能状态：可提前升级筹备，专属玩法将在后续版本开放',
         16,
         '#7DD3FC',
@@ -180,7 +184,7 @@ export class TownBuildingPopup {
         Label.HorizontalAlign.LEFT,
       );
       createButton(
-        b.id === 'recruit' ? '前往招贤' : b.id === 'market' ? '前往集市' : b.id === 'academy' ? '前往书院' : '查看预告',
+        b.id === 'recruit' ? '前往招贤' : b.id === 'market' ? '前往集市' : b.id === 'academy' ? '前往书院' : b.id === 'barracks' ? '前往兵营' : '查看预告',
         130,
         48,
         '#B45309',
@@ -198,6 +202,9 @@ export class TownBuildingPopup {
           } else if (b.id === 'academy' && this.opts.onOpenAcademy) {
             this.close();
             this.opts.onOpenAcademy();
+          } else if (b.id === 'barracks' && this.opts.onOpenBarracks) {
+            this.close();
+            this.opts.onOpenBarracks();
           } else {
             this.opts.onToast(`【${b.name}】专属功能将在后续版本开放，升级可提前积累等级优势！`);
           }
