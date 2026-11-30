@@ -2,7 +2,7 @@
 
 > **文档定位**：全项目唯一的功能清单与进度真相源（Single Source of Truth）。
 > **基准口径**：全面采纳《功能开发文档 V1》资源与养成体系，结合当前已落盘并推送基线（`adc70c4`）的 **MVP V2** 代码库做精确盘点。
-> **执行铁律**：每次仅开发 1 份 `docs/features/XX_*.md` 文档对应的功能 → 通过 3 轮自测门禁 → 更新本文档进度 → 独立 `git commit` 并 `git push origin master`（见 [.agents/rules/single_feature_workflow.md](file:///h:/sanguo_tafang/.agents/rules/single_feature_workflow.md)）。
+> **执行铁律**：每次仅开发 1 份 `docs/features/XX_*.md` 文档对应的功能 → 通过 3 轮自测门禁 → 更新本文档进度 → 独立 `git commit` 并 `git push origin master`（见 [.agents/rules/single_feature_workflow.md](file:///e:/sanguo/sanguo/.agents/rules/single_feature_workflow.md)）。
 
 ---
 
@@ -36,12 +36,12 @@
 
 | 模块 | 现有代码位置 | 状态 | 说明 |
 |---|---|---|---|
-| V2 16 英雄配置与射程 | [HeroConfigs.ts](file:///h:/sanguo_tafang/assets/scripts/core/configs/HeroConfigs.ts) | ✅ 已开发 | 4 阵营 16 英雄、8 种定位、6 档射程、16 个专属被动天赋定义 |
-| V2 4 乘区 + 9 状态 + 4 反应 + 16 被动 | [BattleWorld.ts](file:///h:/sanguo_tafang/assets/scripts/core/battle/BattleWorld.ts) | ✅ 已开发 | 加攻区/易伤取最高/暴击上限75%/终伤区、Boss免眩晕、毒爆/冰火碎裂/碎冰/天威易伤 |
-| V2 48+5 局内词条配置 | [TraitConfigs.ts](file:///h:/sanguo_tafang/assets/scripts/core/configs/TraitConfigs.ts) | ✅ 已开发 | 16 英雄×3 级专属词条 + 5 通用词条 |
-| V2 4 阵营 2/3/4 羁绊计算 | [BondSystem.ts](file:///h:/sanguo_tafang/assets/scripts/core/meta/BondSystem.ts) | ✅ 已开发 | 仙神/妖灵/名将/奇谋 2/3/4 人独立羁绊 |
-| V2 战斗表现、手自动大招与长按射程 | [BattleView.ts](file:///h:/sanguo_tafang/assets/scripts/view/BattleView.ts) | ✅ 已开发 | 手自动大招切换、长按看射程圆弧、三段式施法归属、16 套大招 Additive 发光、9 状态图标 |
-| 无渲染战斗数值模拟脚本 | [sim_v2_balance.mjs](file:///h:/sanguo_tafang/tools/sim_v2_balance.mjs) | ✅ 已开发 | 可直接输出各英雄伤害占比与反应触发次数 |
+| V2 16 英雄配置与射程 | [HeroConfigs.ts](file:///e:/sanguo/sanguo/assets/scripts/core/configs/HeroConfigs.ts) | ✅ 已开发 | 4 阵营 16 英雄、8 种定位、6 档射程、16 个专属被动天赋定义 |
+| V2 4 乘区 + 9 状态 + 4 反应 + 16 被动 | [BattleWorld.ts](file:///e:/sanguo/sanguo/assets/scripts/core/battle/BattleWorld.ts) | ✅ 已开发 | 加攻区/易伤取最高/暴击上限75%/终伤区、Boss免眩晕、毒爆/冰火碎裂/碎冰/天威易伤 |
+| V2 48+5 局内词条配置 | [TraitConfigs.ts](file:///e:/sanguo/sanguo/assets/scripts/core/configs/TraitConfigs.ts) | ✅ 已开发 | 16 英雄×3 级专属词条 + 5 通用词条 |
+| V2 4 阵营 2/3/4 羁绊计算 | [BondSystem.ts](file:///e:/sanguo/sanguo/assets/scripts/core/meta/BondSystem.ts) | ✅ 已开发 | 仙神/妖灵/名将/奇谋 2/3/4 人独立羁绊 |
+| V2 战斗表现、手自动大招与长按射程 | [BattleView.ts](file:///e:/sanguo/sanguo/assets/scripts/view/BattleView.ts) | ✅ 已开发 | 手自动大招切换、长按看射程圆弧、三段式施法归属、16 套大招 Additive 发光、9 状态图标 |
+| 无渲染战斗数值模拟脚本 | [sim_v2_balance.mjs](file:///e:/sanguo/sanguo/tools/sim_v2_balance.mjs) | ✅ 已开发 | 可直接输出各英雄伤害占比与反应触发次数 |
 | 极简 Q 版首页与战斗全套美术资产 | `assets/resources/art/` & `assets/bundles/art_battle/` | ✅ 已开发 | 首页 43 张 + 战场背景/城墙/16 英雄/6 敌怪/16 VFX/9 状态全量落盘 |
 
 ---
@@ -52,31 +52,31 @@
 
 | 序号 | 功能名称 | 单功能开发文档 | 当前状态 | 依赖 | 预计 Commit Scope |
 |---|---|---|---|---|---|
-| 01 | 存档版本迁移与时间校准服务 | [01_save_and_time.md](file:///h:/sanguo_tafang/docs/features/01_save_and_time.md) | 🟢 已验收推送 | 无 | `feat(m0-01)` |
-| 02 | 统一货币体系与通用交互/弹窗队列 | [02_resource_and_ui_common.md](file:///h:/sanguo_tafang/docs/features/02_resource_and_ui_common.md) | 🟢 已验收推送 | 01 | `feat(m0-02)` |
-| 03 | 事件驱动树状红点系统 | [03_reddot_system.md](file:///h:/sanguo_tafang/docs/features/03_reddot_system.md) | 🟢 已验收推送 | 02 | `feat(m0-03)` |
+| 01 | 存档版本迁移与时间校准服务 | [01_save_and_time.md](file:///e:/sanguo/sanguo/docs/features/01_save_and_time.md) | 🟢 已验收推送 | 无 | `feat(m0-01)` |
+| 02 | 统一货币体系与通用交互/弹窗队列 | [02_resource_and_ui_common.md](file:///e:/sanguo/sanguo/docs/features/02_resource_and_ui_common.md) | 🟢 已验收推送 | 01 | `feat(m0-02)` |
+| 03 | 事件驱动树状红点系统 | [03_reddot_system.md](file:///e:/sanguo/sanguo/docs/features/03_reddot_system.md) | 🟢 已验收推送 | 02 | `feat(m0-03)` |
 
 #### M1 养成闭环（核心循环：打 → 掉 → 抽 → 养 → 再打）
 
 | 序号 | 功能名称 | 单功能开发文档 | 当前状态 | 依赖 | 预计 Commit Scope |
 |---|---|---|---|---|---|
-| 04 | 门客列表双视图与升级/进阶系统 | [04_hero_list_and_upgrade.md](file:///h:/sanguo_tafang/docs/features/04_hero_list_and_upgrade.md) | 🟢 已验收推送 | 02, 03 | `feat(m1-04)` |
-| 05 | 门客详情、三魂升星、技能点分配与批量升星 | [05_hero_detail_and_star.md](file:///h:/sanguo_tafang/docs/features/05_hero_detail_and_star.md) | 🟢 已验收推送 | 04 | `feat(m1-05)` |
-| 06 | 布阵、拖拽换位、预设方案与阵容推荐 | [06_formation_presets.md](file:///h:/sanguo_tafang/docs/features/06_formation_presets.md) | 🟢 已验收推送 | 04 | `feat(m1-06)` |
-| 07 | 招贤系统（4 阵营池/天命定向/招贤印商店/魂合成） | [07_gacha_system.md](file:///h:/sanguo_tafang/docs/features/07_gacha_system.md) | 🟢 已验收推送 | 02, 03, 05 | `feat(m1-07)` |
-| 08 | 主线页改造（章节进度/宝箱/引导任务条/战前检查/扫荡） | [08_main_stage_and_sweep.md](file:///h:/sanguo_tafang/docs/features/08_main_stage_and_sweep.md) | 🟢 已验收推送 | 06 | `feat(m1-08)` |
-| 09 | 战斗结算、星级评价、失败诊断与广告复活 | [09_battle_result_and_revive.md](file:///h:/sanguo_tafang/docs/features/09_battle_result_and_revive.md) | 🟢 已验收推送 | 08 | `feat(m1-09)` |
-| 10 | 挂机收益、快速挂机与巡城典故事件 | [10_idle_rewards_and_events.md](file:///h:/sanguo_tafang/docs/features/10_idle_rewards_and_events.md) | 🟢 已验收推送 | 01, 02, 08 | `feat(m1-10)` |
-| 11 | 独立背包系统（分类/批量使用/魂合成） | [11_bag_system.md](file:///h:/sanguo_tafang/docs/features/11_bag_system.md) | 🟢 已验收推送 | 02, 05 | `feat(m1-11)` |
+| 04 | 门客列表双视图与升级/进阶系统 | [04_hero_list_and_upgrade.md](file:///e:/sanguo/sanguo/docs/features/04_hero_list_and_upgrade.md) | 🟢 已验收推送 | 02, 03 | `feat(m1-04)` |
+| 05 | 门客详情、三魂升星、技能点分配与批量升星 | [05_hero_detail_and_star.md](file:///e:/sanguo/sanguo/docs/features/05_hero_detail_and_star.md) | 🟢 已验收推送 | 04 | `feat(m1-05)` |
+| 06 | 布阵、拖拽换位、预设方案与阵容推荐 | [06_formation_presets.md](file:///e:/sanguo/sanguo/docs/features/06_formation_presets.md) | 🟢 已验收推送 | 04 | `feat(m1-06)` |
+| 07 | 招贤系统（4 阵营池/天命定向/招贤印商店/魂合成） | [07_gacha_system.md](file:///e:/sanguo/sanguo/docs/features/07_gacha_system.md) | 🟢 已验收推送 | 02, 03, 05 | `feat(m1-07)` |
+| 08 | 主线页改造（章节进度/宝箱/引导任务条/战前检查/扫荡） | [08_main_stage_and_sweep.md](file:///e:/sanguo/sanguo/docs/features/08_main_stage_and_sweep.md) | 🟢 已验收推送 | 06 | `feat(m1-08)` |
+| 09 | 战斗结算、星级评价、失败诊断与广告复活 | [09_battle_result_and_revive.md](file:///e:/sanguo/sanguo/docs/features/09_battle_result_and_revive.md) | 🟢 已验收推送 | 08 | `feat(m1-09)` |
+| 10 | 挂机收益、快速挂机与巡城典故事件 | [10_idle_rewards_and_events.md](file:///e:/sanguo/sanguo/docs/features/10_idle_rewards_and_events.md) | 🟢 已验收推送 | 01, 02, 08 | `feat(m1-10)` |
+| 11 | 独立背包系统（分类/批量使用/魂合成） | [11_bag_system.md](file:///e:/sanguo/sanguo/docs/features/11_bag_system.md) | 🟢 已验收推送 | 02, 05 | `feat(m1-11)` |
 
 #### M2 战斗深度与闭环收尾
 
 | 序号 | 功能名称 | 单功能开发文档 | 当前状态 | 依赖 | 预计 Commit Scope |
 |---|---|---|---|---|---|
-| 12 | 局内词条三选一增强（推荐/刷新/锁定/全都要/自动配置） | [12_battle_perk_enhance.md](file:///h:/sanguo_tafang/docs/features/12_battle_perk_enhance.md) | 🟢 已验收推送 | 02 | `feat(m2-12)` |
-| 13 | 集火号令与 7 种天时环境系统 | [13_battle_focus_and_weather.md](file:///h:/sanguo_tafang/docs/features/13_battle_focus_and_weather.md) | 🟢 已验收推送 | 08 | `feat(m2-13)` |
-| 14 | 战斗 HUD 补全（详细战报/暂停菜单/x3 解锁/Boss 狂暴条） | [14_battle_hud_and_stats.md](file:///h:/sanguo_tafang/docs/features/14_battle_hud_and_stats.md) | 🟢 已验收推送 | 02 | `feat(m2-14)` |
-| 15 | 新用户 3 分钟核心闭环强引导 | [15_newbie_guide.md](file:///h:/sanguo_tafang/docs/features/15_newbie_guide.md) | 🟢 已验收推送 | 04~14 | `feat(m2-15)` |
+| 12 | 局内词条三选一增强（推荐/刷新/锁定/全都要/自动配置） | [12_battle_perk_enhance.md](file:///e:/sanguo/sanguo/docs/features/12_battle_perk_enhance.md) | 🟢 已验收推送 | 02 | `feat(m2-12)` |
+| 13 | 集火号令与 7 种天时环境系统 | [13_battle_focus_and_weather.md](file:///e:/sanguo/sanguo/docs/features/13_battle_focus_and_weather.md) | 🟢 已验收推送 | 08 | `feat(m2-13)` |
+| 14 | 战斗 HUD 补全（详细战报/暂停菜单/x3 解锁/Boss 狂暴条） | [14_battle_hud_and_stats.md](file:///e:/sanguo/sanguo/docs/features/14_battle_hud_and_stats.md) | 🟢 已验收推送 | 02 | `feat(m2-14)` |
+| 15 | 新用户 3 分钟核心闭环强引导 | [15_newbie_guide.md](file:///e:/sanguo/sanguo/docs/features/15_newbie_guide.md) | 🟢 已验收推送 | 04~14 | `feat(m2-15)` |
 
 ---
 
@@ -89,7 +89,7 @@
 | 3.1 | 典故羁绊 + 收藏加成 | 6 套典故羁绊（大闹天宫/封神三杰/西游妖魔/战神三杰/巾帼风华/智囊团）+ 永久收藏加成（[18_lore_bonds_and_collection.md](file:///e:/sanguo/sanguo/docs/features/18_lore_bonds_and_collection.md)） | 🟢 已验收推送 | 06 |
 | 3.2 | 英雄与敌人图鉴 | 首次获得领奖、4/8/12/16 收集里程碑、阵营收集加成、塔防刚需「敌人弱点图鉴」（[19_codex_hero_and_enemy.md](file:///e:/sanguo/sanguo/docs/features/19_codex_hero_and_enemy.md)） | 🟢 已验收推送 | 04, 09 |
 | 3.3 | 门客大师（三线） | 总等级 / 总星级 / 总进阶三条永久属性与里程碑奖励（[20_hero_master.md](file:///e:/sanguo/sanguo/docs/features/20_hero_master.md)） | 🟢 已验收推送 | 04, 05 |
-| 3.4 | 城墙升级与爵位 | 城墙血量公式对齐（基础+英雄守护+爵位加成）、9 阶爵位晋升与每日俸禄、独立 `WallView` 缓存页签（[16_wall_and_nobility.md](file:///h:/sanguo_tafang/docs/features/16_wall_and_nobility.md)） | 🟢 已验收推送 | 02, 08 |
+| 3.4 | 城墙升级与爵位 | 城墙血量公式对齐（基础+英雄守护+爵位加成）、9 阶爵位晋升与每日俸禄、独立 `WallView` 缓存页签（[16_wall_and_nobility.md](file:///e:/sanguo/sanguo/docs/features/16_wall_and_nobility.md)） | 🟢 已验收推送 | 02, 08 |
 | 3.5 | 主公技与军令系统 | 5 个主公技（擂鼓/集火强化/坚壁/天雷/招魂幡）、战斗内军令条与 3 技能槽（[21_lord_skills_and_command.md](file:///e:/sanguo/sanguo/docs/features/21_lord_skills_and_command.md)） | 🟢 已验收推送 | 13, 3.4 |
 
 #### M4 经营与运营（P1 下）
@@ -104,8 +104,8 @@
 | 4.6 | 集市商店 | 每日 6 格货架（铜钱/元宝定价、每格限购）、免费 1 次 + 元宝 5 次刷新（20/40/60/80/100）、集市 Lv.3/Lv.6 解锁 8/7 折货架、元宝商品二次确认、跨天重置（[25_market_shop.md](file:///e:/sanguo/sanguo/docs/features/25_market_shop.md)） | 🟢 已验收推送 | 02, 03 |
 | 4.7 | 商城、首充、月卡与 VIP | 元宝档（首次赠送）、月卡、每日首充、VIP0~10、限时触发礼包、看广告领元宝、元宝兑换道具；支付走 `IPaymentProvider`（仅 Mock），付费总开关默认关闭，个人主体可用免费项（[29_shop_and_payment.md](file:///e:/sanguo/sanguo/docs/features/29_shop_and_payment.md)） | 🟢 已验收推送（Mock 支付，真实支付待企业/个体户资质） | 4.5 |
 | 4.8 | 战令（新官上任） | 30 天赛季、30 级、免费/进阶双轨、每日/每周任务自动记分、一键领取、元宝买级、赛季结束未领奖励转邮件；付费开关关闭时隐藏进阶轨（[30_battle_pass.md](file:///e:/sanguo/sanguo/docs/features/30_battle_pass.md)） | 🟢 已验收推送（进阶令走 Mock 支付） | 4.7 |
-| 4.9 | 活动框架（精选 5 类） | 新人七日、限时冲刺、赛季活动、限时 UP/疯狂十连、观影宝藏、微信留存福利 | 🆕 未开发 | 4.4 |
-| 4.10 | 云存档与排行榜 | 云存档接口 + 冲突决议 + 战力榜/主线榜（前 100、周结算邮件发奖）；本期为接口 + 本地 Mock + `wx.cloud` 骨架，真实云环境待接入，好友榜仅预留（[26_cloud_save_and_rank.md](file:///e:/sanguo/sanguo/docs/features/26_cloud_save_and_rank.md)） | 🟢 已验收推送（接口层） | 01 |
+| 4.9 | 活动框架 | 原写“精选 5 类”实为 6 项；**已定**：赛季活动并入 4.8 战令不单独做、限时 UP/疯狂十连推迟评估；**当前开发 4 项**（每项单独 GDD + 单独提交）：① 活动框架核心 + 新人七日 ② 观影宝藏 ③ 限时冲刺 ④ 微信留存福利（依赖微信接口，最后）。模块全景见 [MODULES_OVERVIEW.md](file:///e:/sanguo/sanguo/docs/MODULES_OVERVIEW.md) | 🆕 未开发 | 4.4 |
+| 4.10 | 云存档与排行榜 | 云存档接口 + 冲突决议 + 战力榜/主线榜（前 100、周结算邮件发奖）；本期为接口 + 本地 Mock，**后端已改为自有服务器路线**（HTTPS 接口，见 `docs/BACKEND_API_DESIGN.md`），客户端 `HttpProvider` 待实现，`WxCloudProvider` 仅为备选骨架；好友榜仅预留（[26_cloud_save_and_rank.md](file:///e:/sanguo/sanguo/docs/features/26_cloud_save_and_rank.md)） | 🟢 已验收推送（接口层，服务端待做） | 01 |
 
 #### M5 长线与社交（P2 / P3）
 
@@ -146,21 +146,39 @@ flowchart LR
 
 ## 4. 提交与验收追踪表（每完成 1 个功能实时更新）
 
-| 序号 | 功能文档 | 状态 | 自测门禁（tsc / test / 边界） | Git Commit Hash | 推送时间 |
+> 说明：01~15 的自测门禁沿用当时记录；16 号起本机没有 `tsc`，类型检查以语法解析代替（界面代码需在 Cocos Creator 内确认），逻辑层均有单元测试覆盖。Hash 为对应 `feat(...)` 提交的短哈希，日期为提交日期。
+
+| 序号 | 功能文档 | 状态 | 自测门禁（类型 / test / 边界） | Git Commit Hash | 提交日期 |
 |---|---|---|---|---|---|
 | 基线 | MVP V2 核心战斗与全套美术 | 🟢 已推送 | ✅ / ✅ / ✅ | `adc70c4` | 2026-11-28 |
-| 01 | `01_save_and_time.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m0-01)` | 2026-11-28 |
-| 02 | `02_resource_and_ui_common.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m0-02)` | 2026-11-28 |
-| 03 | `03_reddot_system.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m0-03)` | 2026-11-28 |
-| 04 | `04_hero_list_and_upgrade.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m1-04)` | 2026-11-28 |
-| 05 | `05_hero_detail_and_star.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m1-05)` | 2026-11-29 |
-| 06 | `06_formation_presets.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m1-06)` | 2026-11-29 |
-| 07 | `07_gacha_system.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `feat(m1-07)` | 2026-11-29 |
-| 08 | `08_main_stage_and_sweep.md` | ⬜ 待开发 | — | — | — |
-| 09 | `09_battle_result_and_revive.md` | ⬜ 待开发 | — | — | — |
-| 10 | `10_idle_rewards_and_events.md` | ⬜ 待开发 | — | — | — |
-| 11 | `11_bag_system.md` | ⬜ 待开发 | — | — | — |
-| 12 | `12_battle_perk_enhance.md` | ⬜ 待开发 | — | — | — |
-| 13 | `13_battle_focus_and_weather.md` | ⬜ 待开发 | — | — | — |
-| 14 | `14_battle_hud_and_stats.md` | ⬜ 待开发 | — | — | — |
-| 15 | `15_newbie_guide.md` | ⬜ 待开发 | — | — | — |
+| 01 | `01_save_and_time.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `9203918` | 2026-11-28 |
+| 02 | `02_resource_and_ui_common.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `177c4cb` | 2026-11-28 |
+| 03 | `03_reddot_system.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `a1130a1` | 2026-11-28 |
+| 04 | `04_hero_list_and_upgrade.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `950ae0c` | 2026-11-28 |
+| 05 | `05_hero_detail_and_star.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `793c63e` | 2026-11-29 |
+| 06 | `06_formation_presets.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `b741137` | 2026-11-29 |
+| 07 | `07_gacha_system.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `98486d8` | 2026-11-29 |
+| 08 | `08_main_stage_and_sweep.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `9082f3e` | 2026-11-29 |
+| 09 | `09_battle_result_and_revive.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `c311e9a` | 2026-11-29 |
+| 10 | `10_idle_rewards_and_events.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `2ad0865` | 2026-11-29 |
+| 11 | `11_bag_system.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `e02a98b` | 2026-11-29 |
+| 12 | `12_battle_perk_enhance.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `3c508ae` | 2026-11-29 |
+| 13 | `13_battle_focus_and_weather.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `21a475d` | 2026-11-29 |
+| 14 | `14_battle_hud_and_stats.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `89d70f9` | 2026-11-29 |
+| 15 | `15_newbie_guide.md` | 🟢 已验收推送 | ✅ / ✅ / ✅ | `e4aadcb` | 2026-11-29 |
+| 16 | `16_wall_and_nobility.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `2ee337b` | 2026-11-29 |
+| 17 | `17_battle_wave_v2_and_50stages.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `63057fa` | 2026-11-29 |
+| 18 | `18_lore_bonds_and_collection.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `50e76c3` | 2026-11-30 |
+| 19 | `19_codex_hero_and_enemy.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `5c91ae8` | 2026-11-30 |
+| 20 | `20_hero_master.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `cee66c9` | 2026-11-30 |
+| 21 | `21_lord_skills_and_command.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `3cbb909` | 2026-11-30 |
+| 22 | `22_town_system.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `8e639d4` | 2026-11-30 |
+| 23 | `23_daily_and_signin.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `6be3519` | 2026-11-30 |
+| 24 | `24_mail_system.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `8e59785` | 2026-11-30 |
+| 25 | `25_market_shop.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `18504a1` | 2026-11-30 |
+| 26 | `26_cloud_save_and_rank.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `a91b6be` | 2026-11-30 |
+| 27 | `27_academy_research.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `1cc6ab5` | 2026-11-30 |
+| 28 | `28_barracks.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `3f40610` | 2026-11-30 |
+| 29 | `29_shop_and_payment.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `09bb0b4` | 2026-11-30 |
+| 30 | `30_battle_pass.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `40ec4b4` | 2026-11-30 |
+| 4.9 | 活动框架 | 原写“精选 5 类”实为 6 项；**已定**：赛季活动并入 4.8 战令不单独做、限时 UP/疯狂十连推迟评估；**当前开发 4 项**（每项单独 GDD + 单独提交）：① 活动框架核心 + 新人七日 ② 观影宝藏 ③ 限时冲刺 ④ 微信留存福利（依赖微信接口，最后）。模块全景见 [MODULES_OVERVIEW.md](file:///e:/sanguo/sanguo/docs/MODULES_OVERVIEW.md) | 🆕 未开发 | 4.4 |
