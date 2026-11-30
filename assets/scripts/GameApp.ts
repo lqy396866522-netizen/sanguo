@@ -27,6 +27,7 @@ import { GuideOverlay, GuideTargetRegistry } from './view/GuideOverlay';
 import { HallView } from './view/HallView';
 import { HeroTeamView } from './view/HeroTeamView';
 import { MarketPopup } from './view/MarketPopup';
+import { ResearchPopup } from './view/ResearchPopup';
 import { ModalQueue } from './view/ModalQueue';
 import { attachRedDot } from './view/RedDotView';
 import { createLabel, createNode, DESIGN_H, DESIGN_W, destroyChildren, drawBox, showToast } from './view/UIKit';
@@ -510,6 +511,14 @@ export class GameApp extends Component {
               store: this.store,
               modalQueue: this.modalQueue,
               onToast: toast,
+            });
+          },
+          onOpenAcademy: () => {
+            new ResearchPopup(this.modalLayer, {
+              store: this.store,
+              modalQueue: this.modalQueue,
+              onToast: toast,
+              onChanged: () => this.tabViews.town?.render(),
             });
           },
           redDot: this.redDot,

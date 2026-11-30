@@ -294,7 +294,12 @@ export function createP0RedDotSystem(store: PlayerStore): {
     },
     ['stage', 'store'],
   );
-  sys.registerParent('tab.town', ['tab.town.collect'], () => (store.data.maxClearedStage ?? 0) >= 3);
+  sys.registerLeaf(
+    'tab.town.research',
+    () => (store.getResearchSummary().hasRedDot ? 1 : 0),
+    ['resource', 'store'],
+  );
+  sys.registerParent('tab.town', ['tab.town.collect', 'tab.town.research'], () => (store.data.maxClearedStage ?? 0) >= 3);
 
   // ---------------- 首页右侧功能红点（M4-4.4 日常 / 签到） ----------------
   sys.registerLeaf(

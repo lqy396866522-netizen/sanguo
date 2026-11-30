@@ -21,6 +21,7 @@ export interface TownViewDeps {
   onToast: (msg: string) => void;
   onRouteGacha: () => void;
   onOpenMarket?: () => void;
+  onOpenAcademy?: () => void;
   redDot?: RedDotSystem;
 }
 
@@ -222,6 +223,7 @@ export class TownView {
       onToast: this.deps.onToast,
       onRouteGacha: this.deps.onRouteGacha,
       onOpenMarket: this.deps.onOpenMarket,
+      onOpenAcademy: this.deps.onOpenAcademy,
       onChanged: () => this.render(),
     });
   }

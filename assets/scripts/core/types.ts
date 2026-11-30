@@ -319,6 +319,37 @@ export interface MarketSaveData {
   slots: MarketSlotSave[];
 }
 
+// ==================== M4-4.2 书院研究 ====================
+
+export type ResearchId =
+  | 'war_perk_refresh'
+  | 'war_perk_lock'
+  | 'war_command'
+  | 'war_focus'
+  | 'war_start_cmd'
+  | 'sky_observe'
+  | 'sky_avoid'
+  | 'eco_farm'
+  | 'eco_hoard'
+  | 'eco_thrift';
+
+export type ResearchBranch = 'war' | 'sky' | 'eco';
+
+export interface ResearchSaveData {
+  levels: Partial<Record<ResearchId, number>>;
+}
+
+/** 战斗开局读取的研究加成（BattleWorld 构造时一次性读入） */
+export interface ResearchBattleBonus {
+  perkFreeRefreshExtra: number;
+  perkLockMax: number;
+  commandRegenPct: number;
+  focusCooldownReduce: number;
+  startCommandExtra: number;
+  weatherObservePct: number;
+  weatherAvoidPct: number;
+}
+
 // ==================== M4-4.10 云存档与排行榜 ====================
 
 export type RankBoardId = 'power' | 'stage';
@@ -504,6 +535,8 @@ export interface PlayerSaveData {
   market?: MarketSaveData;
   /** M4-4.10：云存档同步与排行榜上报元信息 */
   cloud?: CloudMetaSaveData;
+  /** M4-4.2：书院研究等级 */
+  research?: ResearchSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;

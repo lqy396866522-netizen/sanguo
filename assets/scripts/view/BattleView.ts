@@ -225,6 +225,7 @@ export class BattleView extends Component {
       wallDamageReduce: wall.damageReduce,
       heroAtkCalculator: calcHeroAtk,
       autoUlt: autoUltInit,
+      research: store.getResearchBattleBonus(),
     });
 
     FloatText.warmup(24);
@@ -1372,7 +1373,8 @@ export class BattleView extends Component {
   private showTraitModal(level: number, initialOffers: TraitOffer[]): void {
     this.clearPerkAutoTimer();
     let currentOffers = initialOffers;
-    let lockedIndex: number | null = null;
+    // 书院【去芜存菁】后可同时锁定 2 张；超出上限时自动取消最早锁定的一张
+    let lockedIndexes: number[] = [];
     let autoCanceled = !this.autoPerk;
     let autoRemain = 2;
 
@@ -1408,7 +1410,7 @@ export class BattleView extends Component {
       currentOffers.forEach((offer, idx) => {
         const style = TRAIT_COLORS[offer.trait.color];
         const y = 248 - idx * 214;
-        const isLocked = lockedIndex === idx;
+        const isLocked = lockedIndexes.includes(idx);
         const card = createNode(`Offer_${idx}`, 636, 190, mask, 0, y);
         if (idx === 0) GuideTargetRegistry.register('perk_card_0', card);
         drawBox(card, 636, 190, style.bg, 18, isLocked ? '#FACC15' : style.border, isLocked ? 4 : 3);
@@ -1424,7 +1426,11 @@ export class BattleView extends Component {
           e.propagationStopped = true;
           AudioManager.inst.playSfx('sfx_click', 0.7);
           cancelAuto();
-          lockedIndex = isLocked ? null : idx;
+          if (isLocked) {
+            lockedIndexes = lockedIndexes.filter((i) => i !== idx);
+          } else {
+            lockedIndexes = [...lockedIndexes, idx].slice(-this.world.perkLockMax);
+          }
           renderModal();
         });
 
@@ -1494,7 +1500,7 @@ export class BattleView extends Component {
         () => {
           cancelAuto();
           if (canFree) {
-            const res = this.world.refreshPendingOffers(lockedIndex, 'free');
+            const res = this.world.refreshPendingOffers(lockedIndexes, 'free');
             if (res.ok) {
               currentOffers = res.offers;
               renderModal();
@@ -1506,7 +1512,7 @@ export class BattleView extends Component {
                 showToast(this.modalLayer, adRes.reason ?? '广告未播放完成，未消耗次数');
                 return;
               }
-              const res = this.world.refreshPendingOffers(lockedIndex, 'ad');
+              const res = this.world.refreshPendingOffers(lockedIndexes, 'ad');
               if (res.ok) {
                 currentOffers = res.offers;
                 renderModal();

@@ -18,6 +18,7 @@ import {
   WALL_TRAIT_CONFIGS,
 } from '../configs/TraitConfigs.ts';
 import { getSkillLevelCdFactor, getSkillLevelDamageMult } from '../meta/GrowthSystem.ts';
+import { applyWeatherResearch } from '../meta/ResearchSystem.ts';
 import { SeededRng } from '../SeededRng.ts';
 import type {
   BattleEvent,
@@ -34,6 +35,7 @@ import type {
   MonsterId,
   ProjectileRuntime,
   ReactionKind,
+  ResearchBattleBonus,
   SkillSpec,
   StageConfig,
   StatusKind,
@@ -76,6 +78,8 @@ export interface BattleInitInput {
   autoUlt?: boolean;
   allowAdPerkActions?: boolean;
   weatherOverride?: WeatherId;
+  /** M4-4.2：书院研究加成（局内词条/军令/集火/天时） */
+  research?: ResearchBattleBonus;
   seed?: number;
   /** 离线校准用：靶场木桩模式或临时覆盖参数 */
   rangeTestMode?: boolean;
@@ -166,6 +170,12 @@ export class BattleWorld {
   pendingOffers: TraitOffer[] = [];
   selectedTraits: Record<string, number> = {};
   perkFreeRefreshLeft = 1;
+  /** 词条可同时锁定的最大张数（书院【去芜存菁】后为 2） */
+  perkLockMax = 1;
+  /** 军令自然恢复倍率（书院【军令如山】） */
+  private commandRegenMult = 1;
+  /** 集火冷却时长（书院【号令三军】可缩短） */
+  focusCooldownMax = FOCUS_COOLDOWN;
   perkAdRefreshLeft = 2;
   perkTakeAllUsed = false;
   readonly allowAdPerkActions: boolean;
@@ -235,7 +245,19 @@ export class BattleWorld {
 
   constructor(input: BattleInitInput) {
     this.stage = getStageConfig(input.stageId);
-    this.weather = getWeatherConfig(input.weatherOverride ?? this.stage.weatherId);
+    const research = input.research;
+    this.weather = applyWeatherResearch(
+      getWeatherConfig(input.weatherOverride ?? this.stage.weatherId),
+      research?.weatherObservePct ?? 0,
+      research?.weatherAvoidPct ?? 0,
+    );
+    if (research) {
+      this.perkFreeRefreshLeft += Math.max(0, Math.floor(research.perkFreeRefreshExtra));
+      this.perkLockMax = Math.max(1, Math.floor(research.perkLockMax));
+      this.commandRegenMult = 1 + Math.max(0, research.commandRegenPct);
+      this.focusCooldownMax = Math.max(2, FOCUS_COOLDOWN - Math.max(0, research.focusCooldownReduce));
+      this.command = Math.min(this.commandMax, this.command + Math.max(0, research.startCommandExtra));
+    }
     this.bonds = input.bonds;
     this.loreBonds = input.loreBonds;
     this.masterBonus = input.masterBonus;
@@ -393,7 +415,7 @@ export class BattleWorld {
     }
     this.focusTargetUid = target.uid;
     this.focusRemaining = FOCUS_DURATION;
-    this.focusCooldown = FOCUS_COOLDOWN;
+    this.focusCooldown = this.focusCooldownMax;
     return { ok: true, message: `集火标记：${target.name}`, cooldownLeft: this.focusCooldown };
   }
 
@@ -490,7 +512,7 @@ export class BattleWorld {
     this.updateWaveSpawner(safeDt);
 
     // 2.5 M3-3.5 军令自然恢复（+3/s）与主公技冷却/Buff推进
-    this.command = Math.min(this.commandMax, this.command + 3 * safeDt);
+    this.command = Math.min(this.commandMax, this.command + 3 * safeDt * this.commandRegenMult);
     for (const slot of this.lordSkillSlots) {
       if (slot.cdRemaining > 0) slot.cdRemaining = Math.max(0, slot.cdRemaining - safeDt);
     }
@@ -565,7 +587,7 @@ export class BattleWorld {
    * - mode === 'ad'：消耗每局最多 2 次广告刷新（调用前需确保激励视频完整看完）
    */
   refreshPendingOffers(
-    lockedIndex: number | null,
+    lockedIndex: number | number[] | null,
     mode: 'free' | 'ad',
   ): { ok: boolean; message: string; offers: TraitOffer[] } {
     if (this.status !== 'choosing_trait' || this.pendingOffers.length === 0) {
@@ -586,12 +608,14 @@ export class BattleWorld {
       this.perkAdRefreshLeft -= 1;
     }
 
-    const validLock =
-      lockedIndex !== null && lockedIndex >= 0 && lockedIndex < this.pendingOffers.length
-        ? lockedIndex
-        : null;
+    const requested = lockedIndex === null ? [] : Array.isArray(lockedIndex) ? lockedIndex : [lockedIndex];
+    const validLocks = [...new Set(requested)]
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < this.pendingOffers.length)
+      .slice(0, this.perkLockMax);
+    const validLock = validLocks.length > 0 ? validLocks[0] : null;
     const lockedOffer = validLock !== null ? this.pendingOffers[validLock] : undefined;
-    const nextOffers = this.rollTraitOffers(validLock, lockedOffer);
+    const extraLocks = validLocks.slice(1).map((slot) => ({ slot, offer: this.pendingOffers[slot] }));
+    const nextOffers = this.rollTraitOffers(validLock, lockedOffer, extraLocks);
     if (nextOffers.length > 0) {
       this.pendingOffers = nextOffers;
     }
@@ -2151,7 +2175,11 @@ export class BattleWorld {
   }
 
   /** 抽取 3 张词条（支持锁定槽位原位保留，满足全部 3 条硬约束） */
-  rollTraitOffers(lockedSlot: number | null = null, lockedOffer?: TraitOffer): TraitOffer[] {
+  rollTraitOffers(
+    lockedSlot: number | null = null,
+    lockedOffer?: TraitOffer,
+    extraLocks: Array<{ slot: number; offer: TraitOffer }> = [],
+  ): TraitOffer[] {
     const heroIds = new Set(this.heroes.map((h) => h.config.id));
     const activeFactions = new Set(this.bonds.activations.map((a) => a.faction));
     const weatherName = this.stage.weatherName ?? '';
@@ -2212,6 +2240,16 @@ export class BattleWorld {
       }
     }
 
+    const lockedById = new Map<string, TraitOffer>();
+    if (lockedOffer) lockedById.set(lockedOffer.trait.id, lockedOffer);
+    for (const { slot, offer } of extraLocks) {
+      if (slot < 0 || slot >= 3 || slots[slot]) continue;
+      slots[slot] = offer.trait;
+      usedIds.add(offer.trait.id);
+      if (offer.trait.heroId) usedHeroColor.add(`${offer.trait.heroId}:${offer.trait.color}`);
+      lockedById.set(offer.trait.id, offer);
+    }
+
     const canPick = (t: TraitConfig): boolean => {
       if (usedIds.has(t.id)) return false;
       if (t.heroId && usedHeroColor.has(`${t.heroId}:${t.color}`)) return false;
@@ -2243,9 +2281,10 @@ export class BattleWorld {
     const picked = slots.filter((s): s is TraitConfig => Boolean(s));
     let hasRec = false;
     return picked.map((t, idx) => {
-      if (lockedOffer && t.id === lockedOffer.trait.id) {
-        if (lockedOffer.recommended) hasRec = true;
-        return { ...lockedOffer, currentStacks: this.getTraitLevel(t.id) };
+      const keptOffer = lockedById.get(t.id);
+      if (keptOffer) {
+        if (keptOffer.recommended) hasRec = true;
+        return { ...keptOffer, currentStacks: this.getTraitLevel(t.id) };
       }
       const info = getRecommendInfo(t);
       let rec = false;

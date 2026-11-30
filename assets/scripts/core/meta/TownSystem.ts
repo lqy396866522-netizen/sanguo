@@ -4,6 +4,7 @@ import {
   TOWN_BUILDINGS,
   TOWN_MAX_OFFLINE_HOURS,
 } from '../configs/TownConfigs.ts';
+import { getResearchTownCostDiscount, getResearchTownOutputPct } from './ResearchSystem.ts';
 import type {
   PlayerSaveData,
   TownBuildingId,
@@ -57,6 +58,9 @@ export function evaluateTownSummary(save: PlayerSaveData, nowMs: number = TimeSe
   const mansionLv = Math.max(1, town.levels?.mansion ?? 1);
   const mansionOutputPct = Number(((mansionLv - 1) * 0.03).toFixed(4));
   const mansionWallHpPct = Number(((mansionLv - 1) * 0.02).toFixed(4));
+  // M4-4.2 书院研究：勤耕（产出）与节流（升级消耗折扣）
+  const researchOutputPct = getResearchTownOutputPct(save);
+  const researchCostDiscount = getResearchTownCostDiscount(save);
 
   const queueBusy = town.queues.length >= maxQueues;
   const totalPendingByResource: Record<string, number> = {};
@@ -71,7 +75,7 @@ export function evaluateTownSummary(save: PlayerSaveData, nowMs: number = TimeSe
     let ratePerHour = 0;
     let pendingAmount = 0;
     if (cfg.category === 'resource' && cfg.produceResource && cfg.baseRatePerHour) {
-      ratePerHour = Math.round(cfg.baseRatePerHour * (1 + 0.18 * (level - 1)) * (1 + mansionOutputPct));
+      ratePerHour = Math.round(cfg.baseRatePerHour * (1 + 0.18 * (level - 1)) * (1 + mansionOutputPct + researchOutputPct));
       const lastAt = town.lastCollectAt?.[cfg.id] ?? nowMs;
       const safeMs = TimeService.getSafeOfflineMs(lastAt, save.lastActiveAt ?? 0, nowMs, TOWN_MAX_OFFLINE_HOURS);
       pendingAmount = Math.floor((safeMs / 3600_000) * ratePerHour);
@@ -85,7 +89,13 @@ export function evaluateTownSummary(save: PlayerSaveData, nowMs: number = TimeSe
       }
     }
 
-    const upgradeCost = getTownUpgradeCost(cfg.id, level);
+    const baseCost = getTownUpgradeCost(cfg.id, level);
+    const discountMult = 1 - researchCostDiscount;
+    const upgradeCost = {
+      coin: Math.round(baseCost.coin * discountMult),
+      wood: Math.round(baseCost.wood * discountMult),
+      iron: Math.round(baseCost.iron * discountMult),
+    };
     const upgradeDurationSec = getTownUpgradeDurationSec(cfg.id, level);
 
     let canUpgrade = true;

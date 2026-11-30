@@ -6,6 +6,7 @@ import {
 } from '../configs/IdleEventConfigs.ts';
 import type { ResourceManager } from '../ResourceManager.ts';
 import { TimeService } from '../TimeService.ts';
+import { getResearchIdleCapHours } from './ResearchSystem.ts';
 import type { PlayerSaveData } from '../types.ts';
 
 export const IDLE_BASE_CAP_HOURS = 8;
@@ -42,7 +43,7 @@ export function getIdleCapHours(
   bonus?: { nobilityHours?: number; researchHours?: number; vipHours?: number },
 ): number {
   const nobilityH = bonus?.nobilityHours ?? Math.max(0, (save.profile?.nobility ?? 1) - 1) * 0;
-  const researchH = bonus?.researchHours ?? 0;
+  const researchH = bonus?.researchHours ?? getResearchIdleCapHours(save);
   const vipH = bonus?.vipHours ?? 0;
   return Math.min(IDLE_MAX_CAP_HOURS, IDLE_BASE_CAP_HOURS + nobilityH + researchH + vipH);
 }

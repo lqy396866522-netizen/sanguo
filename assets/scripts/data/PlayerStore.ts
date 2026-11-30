@@ -37,6 +37,13 @@ import {
   sweepExpiredMails,
 } from '../core/meta/MailSystem.ts';
 import {
+  buildResearchSummary,
+  getResearchBattleBonus,
+  upgradeResearch,
+  type ResearchActionResult,
+  type ResearchSummary,
+} from '../core/meta/ResearchSystem.ts';
+import {
   buildSaveSummary,
   calcSaveHash,
   cloneSaveForCloud,
@@ -145,6 +152,8 @@ import type {
   MonsterId,
   PlayerSaveData,
   RankBoardId,
+  ResearchBattleBonus,
+  ResearchId,
   SigninSummary,
   SkillPointTarget,
   TeamBondSummary,
@@ -2520,5 +2529,23 @@ export class PlayerStore {
     }
     this.persist(true);
     return sent;
+  }
+
+  // ==================== M4-4.2 书院研究 ====================
+
+  getResearchSummary(): ResearchSummary {
+    return buildResearchSummary(this.state, this.resources);
+  }
+
+  /** 研究升一级（即时生效，成功后立即落盘） */
+  researchUpgrade(id: ResearchId): ResearchActionResult {
+    const res = upgradeResearch(this.state, this.resources, id);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 战斗开局读取的研究加成 */
+  getResearchBattleBonus(): ResearchBattleBonus {
+    return getResearchBattleBonus(this.state);
   }
 }
