@@ -181,4 +181,5 @@ flowchart LR
 | 28 | `28_barracks.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `3f40610` | 2026-11-30 |
 | 29 | `29_shop_and_payment.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `09bb0b4` | 2026-11-30 |
 | 30 | `30_battle_pass.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `40ec4b4` | 2026-11-30 |
-| 4.9 | 活动框架 | 原写“精选 5 类”实为 6 项；**已定**：赛季活动并入 4.8 战令不单独做、限时 UP/疯狂十连推迟评估；当前开发 4 项：**① 活动框架核心 + 新人七日（🟢 已完成，[31_activity_framework_and_newbie7.md](file:///e:/sanguo/sanguo/docs/features/31_activity_framework_and_newbie7.md)）** ② 观影宝藏 ③ 限时冲刺 ④ 微信留存福利（依赖微信接口，最后）。模块全景见 [MODULES_OVERVIEW.md](file:///e:/sanguo/sanguo/docs/MODULES_OVERVIEW.md) | 🟡 1/4 已做 | 4.4 |
+| 31 | `31_activity_framework_and_newbie7.md`（4.9-①） | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `d5d5931` | 2026-11-30 |
+| 4.9 | 观影宝藏 / 限时冲刺 / 微信留存福利 | ⬜ 待开发 | — | — | — |
