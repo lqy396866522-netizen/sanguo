@@ -104,7 +104,7 @@
 | 4.6 | 集市商店 | 每日 6 格货架（铜钱/元宝定价、每格限购）、免费 1 次 + 元宝 5 次刷新（20/40/60/80/100）、集市 Lv.3/Lv.6 解锁 8/7 折货架、元宝商品二次确认、跨天重置（[25_market_shop.md](file:///e:/sanguo/sanguo/docs/features/25_market_shop.md)） | 🟢 已验收推送 | 02, 03 |
 | 4.7 | 商城、首充、月卡与 VIP | 元宝档（首次赠送）、月卡、每日首充、VIP0~10、限时触发礼包、看广告领元宝、元宝兑换道具；支付走 `IPaymentProvider`（仅 Mock），付费总开关默认关闭，个人主体可用免费项（[29_shop_and_payment.md](file:///e:/sanguo/sanguo/docs/features/29_shop_and_payment.md)） | 🟢 已验收推送（Mock 支付，真实支付待企业/个体户资质） | 4.5 |
 | 4.8 | 战令（新官上任） | 30 天赛季、30 级、免费/进阶双轨、每日/每周任务自动记分、一键领取、元宝买级、赛季结束未领奖励转邮件；付费开关关闭时隐藏进阶轨（[30_battle_pass.md](file:///e:/sanguo/sanguo/docs/features/30_battle_pass.md)） | 🟢 已验收推送（进阶令走 Mock 支付） | 4.7 |
-| 4.9 | 活动框架 | 原写“精选 5 类”实为 6 项；**已定**：赛季活动并入 4.8 战令不单独做、限时 UP/疯狂十连推迟评估；**当前开发 4 项**（每项单独 GDD + 单独提交）：① 活动框架核心 + 新人七日 ② 观影宝藏 ③ 限时冲刺 ④ 微信留存福利（依赖微信接口，最后）。模块全景见 [MODULES_OVERVIEW.md](file:///e:/sanguo/sanguo/docs/MODULES_OVERVIEW.md) | 🆕 未开发 | 4.4 |
+| 4.9 | 活动框架 | 原写“精选 5 类”实为 6 项；**已定**：赛季活动并入 4.8 战令不单独做、限时 UP/疯狂十连推迟评估；当前开发 4 项：**① 活动框架核心 + 新人七日（🟢 已完成，[31_activity_framework_and_newbie7.md](file:///e:/sanguo/sanguo/docs/features/31_activity_framework_and_newbie7.md)）** ② 观影宝藏 ③ 限时冲刺 ④ 微信留存福利（依赖微信接口，最后）。模块全景见 [MODULES_OVERVIEW.md](file:///e:/sanguo/sanguo/docs/MODULES_OVERVIEW.md) | 🟡 1/4 已做 | 4.4 |
 | 4.10 | 云存档与排行榜 | 云存档接口 + 冲突决议 + 战力榜/主线榜（前 100、周结算邮件发奖）；本期为接口 + 本地 Mock，**后端已改为自有服务器路线**（HTTPS 接口，见 `docs/BACKEND_API_DESIGN.md`），客户端 `HttpProvider` 待实现，`WxCloudProvider` 仅为备选骨架；好友榜仅预留（[26_cloud_save_and_rank.md](file:///e:/sanguo/sanguo/docs/features/26_cloud_save_and_rank.md)） | 🟢 已验收推送（接口层，服务端待做） | 01 |
 
 #### M5 长线与社交（P2 / P3）
@@ -181,4 +181,4 @@ flowchart LR
 | 28 | `28_barracks.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `3f40610` | 2026-11-30 |
 | 29 | `29_shop_and_payment.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `09bb0b4` | 2026-11-30 |
 | 30 | `30_battle_pass.md` | 🟢 已验收推送 | 语法解析 / ✅ / 逻辑层✅ | `40ec4b4` | 2026-11-30 |
-| 4.9 | 活动框架 | 原写“精选 5 类”实为 6 项；**已定**：赛季活动并入 4.8 战令不单独做、限时 UP/疯狂十连推迟评估；**当前开发 4 项**（每项单独 GDD + 单独提交）：① 活动框架核心 + 新人七日 ② 观影宝藏 ③ 限时冲刺 ④ 微信留存福利（依赖微信接口，最后）。模块全景见 [MODULES_OVERVIEW.md](file:///e:/sanguo/sanguo/docs/MODULES_OVERVIEW.md) | 🆕 未开发 | 4.4 |
+| 4.9 | 活动框架 | 原写“精选 5 类”实为 6 项；**已定**：赛季活动并入 4.8 战令不单独做、限时 UP/疯狂十连推迟评估；当前开发 4 项：**① 活动框架核心 + 新人七日（🟢 已完成，[31_activity_framework_and_newbie7.md](file:///e:/sanguo/sanguo/docs/features/31_activity_framework_and_newbie7.md)）** ② 观影宝藏 ③ 限时冲刺 ④ 微信留存福利（依赖微信接口，最后）。模块全景见 [MODULES_OVERVIEW.md](file:///e:/sanguo/sanguo/docs/MODULES_OVERVIEW.md) | 🟡 1/4 已做 | 4.4 |

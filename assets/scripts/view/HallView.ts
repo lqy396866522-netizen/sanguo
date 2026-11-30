@@ -23,6 +23,7 @@ import { GuideTargetRegistry } from './GuideOverlay';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
 import { showIdleRewardPopup } from './IdleRewardPopup';
 import { MailPopup } from './MailPopup';
+import { ActivityPopup } from './ActivityPopup';
 import { BattlePassPopup } from './BattlePassPopup';
 import { MarketPopup } from './MarketPopup';
 import { ShopPopup, type ShopTab } from './ShopPopup';
@@ -84,6 +85,16 @@ export class HallView {
       onToast: this.cb.onToast,
       onChanged: () => this.render(),
       initialTab: tab,
+    });
+  }
+
+  /** 打开活动弹窗（M4-4.9） */
+  private openActivity(activityId: string): void {
+    new ActivityPopup(this.cb.modalLayer, {
+      store: this.store,
+      activityId,
+      onToast: this.cb.onToast,
+      onChanged: () => this.render(),
     });
   }
 
@@ -564,6 +575,8 @@ export class HallView {
     const comingSoon = (name: string) => this.cb.onToast(`「${name}」即将开放，敬请期待！`);
     const shopSummary = this.store.getShopSummary();
     const passSummary = this.store.getPassSummary();
+    // M4-4.9 活动框架：仅活动期/领奖期的活动才出现入口
+    const activityEntries = this.store.getActivityEntries();
     const collapsed = Boolean(data.settings?.collapseLeftEvents);
     // 左侧活动按钮个数（决定收起按钮的位置，避免与最后一个按钮重叠）
     let leftActCount = 5;
@@ -601,6 +614,15 @@ export class HallView {
           dot: passSummary.redDot,
           onClick: () => this.openBattlePass(),
         },
+        ...activityEntries.map((e) => ({
+          label: e.name,
+          shortTag: e.shortTag,
+          iconKey: e.iconKey,
+          accentHex: e.accentHex,
+          shine: false,
+          dot: e.redDot,
+          onClick: () => this.openActivity(e.id),
+        })),
         { label: '限时冲刺', shortTag: '冲', iconKey: 'act_rush', accentHex: '#F97316', badge: '5天11时', dot: true, onClick: () => comingSoon('限时冲刺') },
         { label: '赛季活动', shortTag: '季', iconKey: 'act_season', accentHex: '#10B981', shine: true, dot: true, onClick: () => comingSoon('赛季活动') },
         { label: '观影宝藏', shortTag: '影', iconKey: 'act_ad_treasure', accentHex: '#38BDF8', dot: true, onClick: () => comingSoon('观影宝藏') },

@@ -164,6 +164,8 @@
 
 ### 4.1 M4-4.9 活动框架
 
+> **进展更新**：4.9-① 活动框架核心 + 新人七日已完成（`ActivityConfigs/ActivitySystem/ActivityPopup`，`save.activity`，`hall.activity`，`tests/activity_framework.test.mjs`，GDD `31_activity_framework_and_newbie7.md`）。下文“现状/框架草案”为立项时的记录，剩余待做：观影宝藏、限时冲刺、微信留存福利。
+
 **现状（已核实）**
 - 总览一行：“活动框架（精选 5 类）：新人七日、限时冲刺、赛季活动、限时 UP/疯狂十连、观影宝藏、微信留存福利”，依赖 4.4。**列了 6 项却写“5 类”，需你定范围。**
 - 首页左侧已有 3 个占位按钮：`限时冲刺`、`赛季活动`、`观影宝藏`（点击只弹“即将开放”，图标 `act_rush` / `act_season` / `act_ad_treasure` 已有）。

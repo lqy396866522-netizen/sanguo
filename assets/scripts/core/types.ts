@@ -319,6 +319,21 @@ export interface MarketSaveData {
   slots: MarketSlotSave[];
 }
 
+// ==================== M4-4.9 活动框架 ====================
+
+export interface ActivityStateSave {
+  /** 任务进度（累计型累加；达成型取最大值） */
+  taskProgress: Record<string, number>;
+  taskClaimed: string[];
+  milestoneClaimed: number[];
+  /** 已做到期邮件结算 */
+  settled: boolean;
+}
+
+export interface ActivitySaveData {
+  states: Record<string, ActivityStateSave>;
+}
+
 // ==================== M4-4.8 战令（新官上任） ====================
 
 export interface BattlePassSaveData {
@@ -638,6 +653,8 @@ export interface PlayerSaveData {
   shop?: ShopSaveData;
   /** M4-4.8：战令（新官上任）赛季进度 */
   pass?: BattlePassSaveData;
+  /** M4-4.9：活动框架（各活动进度与领取状态） */
+  activity?: ActivitySaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;

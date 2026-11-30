@@ -37,6 +37,17 @@ import {
   sweepExpiredMails,
 } from '../core/meta/MailSystem.ts';
 import {
+  buildActivityEntries,
+  buildActivitySummary,
+  claimActivityMilestone,
+  claimActivityTask,
+  claimAllActivity,
+  recordActivityMetric,
+  type ActivityActionResult,
+  type ActivityEntry,
+  type ActivitySummary,
+} from '../core/meta/ActivitySystem.ts';
+import {
   buildPassSummary,
   buyPassLevel,
   claimAllPass,
@@ -2076,6 +2087,8 @@ export class PlayerStore {
     daily.taskProgress[metricKey] = (daily.taskProgress[metricKey] ?? 0) + d;
     // M4-4.8：同一埋点同步给战令任务
     recordPassMetric(this.state, this.resources, metricKey, d);
+    // M4-4.9：同一埋点同步给活动框架（新人七日等）
+    recordActivityMetric(this.state, metricKey, d);
   }
 
   getDailyTaskSummary(): DailyTaskSummary {
@@ -2780,5 +2793,37 @@ export class PlayerStore {
     const pass = ensurePassToday(this.state, this.resources);
     if (pass.paid) return { ok: false, message: '进阶令已激活' };
     return this.purchaseProduct(provider, PASS_PRODUCT_ID);
+  }
+
+  // ==================== M4-4.9 活动框架 ====================
+
+  getActivitySummary(id: string, nowMs: number = TimeService.now()): ActivitySummary | null {
+    const sum = buildActivitySummary(this.state, this.resources, id, nowMs);
+    return sum;
+  }
+
+  /** 首页入口列表（仅活动期/领奖期）；顺带结算已结束的活动（邮件兜底，幂等） */
+  getActivityEntries(nowMs: number = TimeService.now()): ActivityEntry[] {
+    const r = buildActivityEntries(this.state, this.resources, nowMs);
+    if (r.dirty) this.persist(false);
+    return r.entries;
+  }
+
+  claimActivityTaskReward(id: string, taskId: string): ActivityActionResult {
+    const res = claimActivityTask(this.state, this.resources, id, taskId);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  claimActivityMilestoneReward(id: string, points: number): ActivityActionResult {
+    const res = claimActivityMilestone(this.state, this.resources, id, points);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  claimAllActivityRewards(id: string): ActivityActionResult {
+    const res = claimAllActivity(this.state, this.resources, id);
+    if (res.ok) this.persist(true);
+    return res;
   }
 }
