@@ -304,6 +304,21 @@ export interface GachaSaveData {
   shopBought?: Record<string, number>;
 }
 
+/** M4-4.6：集市单格存档 */
+export interface MarketSlotSave {
+  goodsId: string;
+  sold: boolean;
+}
+
+/** M4-4.6：集市存档（货架由 dayKey + refreshCount 种子可复现） */
+export interface MarketSaveData {
+  /** 北京时间日期键，跨天重置 */
+  dayKey: number;
+  /** 当日已刷新次数（第 1 次免费） */
+  refreshCount: number;
+  slots: MarketSlotSave[];
+}
+
 export interface IdleSaveData {
   lastClaimAt: number;
   fastAdUsedToday: number;
@@ -396,6 +411,8 @@ export interface PlayerSaveData {
   signin?: SigninSaveData;
   /** M4-4.5：收件箱邮件数据 */
   mails?: MailSaveData;
+  /** M4-4.6：集市商店当日货架 */
+  market?: MarketSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;

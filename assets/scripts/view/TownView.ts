@@ -20,6 +20,7 @@ import {
 export interface TownViewDeps {
   onToast: (msg: string) => void;
   onRouteGacha: () => void;
+  onOpenMarket?: () => void;
   redDot?: RedDotSystem;
 }
 
@@ -220,6 +221,7 @@ export class TownView {
       buildingId,
       onToast: this.deps.onToast,
       onRouteGacha: this.deps.onRouteGacha,
+      onOpenMarket: this.deps.onOpenMarket,
       onChanged: () => this.render(),
     });
   }

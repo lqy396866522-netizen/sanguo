@@ -4,6 +4,7 @@ import type { RouteTarget } from '../core/configs/ResourceSourceConfigs.ts';
 import { getChapterThemeIndex, getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { calcIdleRewards } from '../core/meta/GrowthSystem.ts';
 import { ENABLE_GM_DEBUG_PANEL } from '../core/meta/DebugHelper.ts';
+import { marketHasRedDot } from '../core/meta/MarketSystem.ts';
 import {
   getChapterProgress,
   getCurrentGuideTask,
@@ -20,6 +21,7 @@ import { GuideTargetRegistry } from './GuideOverlay';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
 import { showIdleRewardPopup } from './IdleRewardPopup';
 import { MailPopup } from './MailPopup';
+import { MarketPopup } from './MarketPopup';
 import type { ModalQueue } from './ModalQueue';
 import { SigninPopup } from './SigninPopup';
 import {
@@ -587,6 +589,7 @@ export class HallView {
     const dailyHasDot = this.store.getDailyTaskSummary().totalClaimable > 0;
     const signinHasDot = this.store.getSigninSummary().totalClaimable > 0;
     const mailHasDot = this.store.getMailSummary().redDotCount > 0;
+    const marketHasDot = marketHasRedDot(this.store.data);
     const rightFuncs = [
       {
         label: '日常',
@@ -621,7 +624,21 @@ export class HallView {
           });
         },
       },
-      { label: '集市', shortTag: '市', iconKey: 'func_market', accentHex: '#34D399', dot: false, onClick: () => comingSoon('集市') },
+      {
+        label: '集市',
+        shortTag: '市',
+        iconKey: 'func_market',
+        accentHex: '#34D399',
+        dot: marketHasDot,
+        onClick: () => {
+          new MarketPopup(this.cb.modalLayer, {
+            store: this.store,
+            modalQueue: this.cb.modalQueue,
+            onToast: this.cb.onToast,
+            onChanged: () => this.render(),
+          });
+        },
+      },
       {
         label: '邮件',
         shortTag: '邮',

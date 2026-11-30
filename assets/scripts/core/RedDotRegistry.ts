@@ -7,6 +7,7 @@ import {
   getTierBreakCost,
   needsTierBreakthrough,
 } from './meta/GrowthSystem.ts';
+import { marketHasRedDot } from './meta/MarketSystem.ts';
 import { getCurrentGuideTask } from './meta/StageManager.ts';
 import { RedDotSystem } from './RedDotSystem.ts';
 import { TimeService } from './TimeService.ts';
@@ -304,6 +305,11 @@ export function createP0RedDotSystem(store: PlayerStore): {
   sys.registerLeaf(
     'hall.signin',
     () => (store.getSigninSummary().totalClaimable > 0 ? 1 : 0),
+    ['daily_reset', 'store'],
+  );
+  sys.registerLeaf(
+    'hall.market',
+    () => (marketHasRedDot(store.data) ? 1 : 0),
     ['daily_reset', 'store'],
   );
   sys.registerLeaf(

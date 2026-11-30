@@ -25,6 +25,7 @@ import { GachaView } from './view/GachaView';
 import { GuideOverlay, GuideTargetRegistry } from './view/GuideOverlay';
 import { HallView } from './view/HallView';
 import { HeroTeamView } from './view/HeroTeamView';
+import { MarketPopup } from './view/MarketPopup';
 import { ModalQueue } from './view/ModalQueue';
 import { attachRedDot } from './view/RedDotView';
 import { createLabel, createNode, DESIGN_H, DESIGN_W, destroyChildren, drawBox, showToast } from './view/UIKit';
@@ -482,6 +483,13 @@ export class GameApp extends Component {
         const tv = new TownView(container, this.store, {
           onToast: toast,
           onRouteGacha: () => this.switchTab('gacha'),
+          onOpenMarket: () => {
+            new MarketPopup(this.modalLayer, {
+              store: this.store,
+              modalQueue: this.modalQueue,
+              onToast: toast,
+            });
+          },
           redDot: this.redDot,
         });
         this.tabViews.town = tv;

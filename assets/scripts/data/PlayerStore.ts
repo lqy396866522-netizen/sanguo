@@ -37,6 +37,13 @@ import {
   sweepExpiredMails,
 } from '../core/meta/MailSystem.ts';
 import {
+  buildMarketSummary,
+  buyMarketSlot,
+  refreshMarketShelf,
+  type MarketActionResult,
+  type MarketSummary,
+} from '../core/meta/MarketSystem.ts';
+import {
   createInitialTownSave,
   evaluateTownSummary,
   settleFinishedTownQueues,
@@ -2265,5 +2272,29 @@ export class PlayerStore {
       message: removed > 0 ? `已清理 ${removed} 封已读已领邮件` : '暂无可清理的已领邮件',
       count: removed,
     };
+  }
+
+  // ==================== M4-4.6 集市商店 ====================
+
+  /** 获取集市当日货架汇总（跨天自动重置） */
+  getMarketSummary(nowMs: number = TimeService.now()): MarketSummary {
+    const before = this.state.market;
+    const summary = buildMarketSummary(this.state, nowMs);
+    if (this.state.market !== before) this.persist(true);
+    return summary;
+  }
+
+  /** 购买集市货架指定格子 */
+  buyMarketItem(slotIndex: number, nowMs: number = TimeService.now()): MarketActionResult {
+    const res = buyMarketSlot(this.state, this.resources, slotIndex, nowMs);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 刷新集市货架（首次免费，其后按元宝阶梯扣费） */
+  refreshMarket(nowMs: number = TimeService.now()): MarketActionResult {
+    const res = refreshMarketShelf(this.state, this.resources, nowMs);
+    if (res.ok) this.persist(true);
+    return res;
   }
 }
