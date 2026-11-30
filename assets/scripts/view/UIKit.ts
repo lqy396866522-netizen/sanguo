@@ -393,19 +393,21 @@ export function createActivityButton(parent: Node, x: number, y: number, opts: A
     true,
   );
 
-  // 倒计时小字（紧凑贴在名称正下方，不额外加笨重方框）
+  // 倒计时小字（深色半透明圆角胶囊底 + 亮绿文字，还原设计图「5天11时」胶囊）
   if (opts.badgeText) {
+    const badgeBg = createNode('BadgeBg', size + 6, 22, wrap, 0, -size * 0.56);
+    drawBox(badgeBg, size + 6, 22, '#0B3B2E', 11, undefined, 0, 215);
     createLabel(
       opts.badgeText,
-      14,
+      13,
       '#86EFAC',
-      wrap,
+      badgeBg,
       0,
-      -size * 0.56,
-      size + 20,
+      0,
+      size + 2,
       Label.HorizontalAlign.CENTER,
-      '#1C100B',
-      3,
+      '#052E16',
+      2.5,
       true,
     );
   }

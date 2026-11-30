@@ -393,46 +393,47 @@ export class GameApp extends Component {
 
   private renderNavBar(): void {
     destroyChildren(this.navBar);
-    // 图 2 同款暖棕木质底条 + 顶部浅金线
-    drawBox(this.navBar, DESIGN_W, 120, '#593320', 0, '#D4A36A', 2.5);
+    // 新设计图浅米色圆角导航底条
+    const navBg = createNode('NavBg', DESIGN_W + 4, 126, this.navBar, 0, -2);
+    void ArtAssetManager.inst.applyToNode(navBg, 'resources', 'art/hall/nav_bar_bg');
 
     const tabs: Array<{ key: MainTab; label: string; iconBase: string; x: number; redDotPath: string }> = [
-      { key: 'town', label: '城镇', iconBase: 'tab_town', x: -292, redDotPath: 'tab.town' },
-      { key: 'hall', label: '主线', iconBase: 'tab_main', x: -146, redDotPath: 'tab.stage' },
+      { key: 'town', label: '城镇', iconBase: 'tab_town', x: -290, redDotPath: 'tab.town' },
+      { key: 'hall', label: '主线', iconBase: 'tab_main', x: -145, redDotPath: 'tab.stage' },
       { key: 'team', label: '门客', iconBase: 'tab_hero', x: 0, redDotPath: 'tab.hero' },
-      { key: 'gacha', label: '招贤', iconBase: 'tab_gacha', x: 146, redDotPath: 'tab.gacha' },
-      { key: 'wall', label: '城墙', iconBase: 'tab_wall', x: 292, redDotPath: 'tab.wall' },
+      { key: 'gacha', label: '招贤', iconBase: 'tab_gacha', x: 145, redDotPath: 'tab.gacha' },
+      { key: 'wall', label: '城墙', iconBase: 'tab_wall', x: 290, redDotPath: 'tab.wall' },
     ];
 
     for (const t of tabs) {
       const selected = this.activeTab === t.key;
-      const item = createNode(`Tab_${t.key}`, 144, 118, this.navBar, t.x, 2);
+      const item = createNode(`Tab_${t.key}`, 142, 122, this.navBar, t.x, 4);
       item.addComponent(ButtonFX);
 
       if (selected) {
-        const hi = createNode('HiBg', 142, 116, item, 0, 0);
-        drawBox(hi, 142, 116, '#F2C97D', 10, '#FEF08A', 2, 200);
+        const hi = createNode('HiBg', 134, 118, item, 0, 2);
+        void ArtAssetManager.inst.applyToNode(hi, 'resources', 'art/hall/tab_selected_bg');
       }
 
-      const iconSz = selected ? 98 : 82;
+      const iconW = selected ? 82 : 72;
+      const iconH = selected ? 70 : 62;
       const iconY = selected ? 18 : 14;
-      const iconNode = createNode('Icon', iconSz, iconSz, item, 0, iconY);
-      const stateSuffix = selected ? 'on' : 'off';
-      void ArtAssetManager.inst.applyToNode(iconNode, 'resources', `art/icons/${t.iconBase}_${stateSuffix}`);
+      const iconNode = createNode('Icon', iconW, iconH, item, 0, iconY);
+      void ArtAssetManager.inst.applyToNode(iconNode, 'resources', `art/icons/${t.iconBase}`);
 
-      // 无底框白色/暖金幼圆粗体 + 深棕外描边，自然压在图标底部 1/4 处
+      // 设计图同款深棕文字
       createLabel(
         t.label,
-        selected ? 23 : 20,
-        selected ? '#FEF08A' : '#FFFFFF',
+        selected ? 21 : 19,
+        selected ? '#5C2D0C' : '#6D4C3D',
         item,
         0,
-        -32,
+        -34,
         130,
         Label.HorizontalAlign.CENTER,
-        '#361A0B',
-        3.5,
-        true,
+        undefined,
+        0,
+        selected,
       );
 
       // 绑定事件驱动红点（零轮询，销毁自动退订）

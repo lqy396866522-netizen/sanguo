@@ -285,6 +285,8 @@ export class ArtAssetManager {
   preloadHall(): void {
     void this.loadSpriteFrame('resources', 'art/hall/bg_hall_main');
     void this.loadSpriteFrame('resources', 'art/hall/hall_stage_frame');
+    void this.loadSpriteFrame('resources', 'art/hall/nav_bar_bg');
+    void this.loadSpriteFrame('resources', 'art/hall/btn_challenge_main');
   }
 
   /** 预加载战斗环境图与城墙 */
