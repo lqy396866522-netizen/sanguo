@@ -1,7 +1,10 @@
 import { AD_DAILY_LIMITS, type AdSceneKey } from '../core/AdService.ts';
 import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
+import { HERO_CODEX_FIRST_GEM, HERO_CODEX_MILESTONES } from '../core/configs/CodexConfigs.ts';
 import { LORE_BOND_CONFIGS, LORE_BOND_MAP } from '../core/configs/LoreBondConfigs.ts';
+import { MONSTER_TEMPLATES } from '../core/configs/MonsterConfigs.ts';
+import { evaluateCodexSummary } from '../core/meta/CodexSystem.ts';
 import { getNextNobilityConfig, getNobilityConfig } from '../core/configs/NobilityConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { evaluateLoreBonds, evaluateTeamBonds } from '../core/meta/BondSystem.ts';
@@ -64,10 +67,12 @@ import { SeededRng } from '../core/SeededRng.ts';
 import { ResourceManager } from '../core/ResourceManager.ts';
 import { TimeService } from '../core/TimeService.ts';
 import type {
+  CodexSummary,
   GachaPullItem,
   HeroSaveState,
   LoreBondId,
   LoreBondSummary,
+  MonsterId,
   PlayerSaveData,
   SkillPointTarget,
   TeamBondSummary,
@@ -329,8 +334,13 @@ export class PlayerStore {
     );
   }
 
+  getCodexSummary(): CodexSummary {
+    return evaluateCodexSummary(this.state);
+  }
+
   getTeamPower(): number {
-    return calcTeamPower(this.state, this.getTeamBonds(), this.getLoreBondSummary());
+    const codex = this.getCodexSummary();
+    return calcTeamPower(this.state, this.getTeamBonds(), this.getLoreBondSummary(), codex.factionAtkPct, codex.factionWallHpPct);
   }
 
   getTeamHeroSaves(): HeroSaveState[] {
@@ -353,12 +363,121 @@ export class PlayerStore {
 
   getWallStats() {
     const lore = this.getLoreBondSummary();
+    const codex = this.getCodexSummary();
     return calcTotalWallBattleStats(
       this.state.wallLevel,
       this.getNobilityLevel(),
       this.getTeamHeroSaves(),
-      lore.collectionWallHpPct,
+      lore.collectionWallHpPct + codex.factionWallHpPct,
     );
+  }
+
+  private ensureCodexSave() {
+    if (!this.state.codex) {
+      this.state.codex = { heroClaimed: [], milestoneClaimed: [], enemyClaimed: [] };
+    }
+    return this.state.codex;
+  }
+
+  /** M3-3.2：领取单个英雄首次获得图鉴礼 */
+  claimHeroCodexReward(heroId: string): { ok: boolean; message: string; rewardGem: number } {
+    const cfg = HERO_MAP[heroId];
+    if (!cfg || !this.state.heroes[heroId]) {
+      return { ok: false, message: '尚未拥有该英雄', rewardGem: 0 };
+    }
+    const codex = this.ensureCodexSave();
+    if (codex.heroClaimed.includes(heroId)) {
+      return { ok: false, message: '该英雄图鉴奖励已领取', rewardGem: 0 };
+    }
+    const rewardGem = HERO_CODEX_FIRST_GEM[cfg.rarity];
+    codex.heroClaimed.push(heroId);
+    this.resources.add({ gem: rewardGem }, `codex_hero_${heroId}`, true);
+    this.persist(true);
+    return { ok: true, message: `点亮【${cfg.name}】图鉴！获得元宝 ×${rewardGem}`, rewardGem };
+  }
+
+  /** M3-3.2：领取英雄收集里程碑（4/8/12/16） */
+  claimCodexMilestone(count: number): { ok: boolean; message: string; rewards?: Record<string, number> } {
+    const cfg = HERO_CODEX_MILESTONES.find((m) => m.count === count);
+    if (!cfg) return { ok: false, message: '里程碑档位不存在' };
+    const ownedCount = Object.keys(this.state.heroes).length;
+    if (ownedCount < count) return { ok: false, message: `需拥有 ${count} 名英雄才可领取` };
+    const codex = this.ensureCodexSave();
+    if (codex.milestoneClaimed.includes(count)) {
+      return { ok: false, message: '该收集里程碑已领取' };
+    }
+    codex.milestoneClaimed.push(count);
+    this.resources.add(cfg.rewards, `codex_milestone_${count}`, true);
+    this.persist(true);
+    return { ok: true, message: `达成 ${count} 名英雄收集！获得 ${cfg.desc}`, rewards: cfg.rewards };
+  }
+
+  /** M3-3.2：领取敌怪首次遭遇图鉴礼 */
+  claimEnemyCodexReward(monsterId: MonsterId): { ok: boolean; message: string; rewardGem: number; rewardCoin: number } {
+    const tpl = MONSTER_TEMPLATES[monsterId];
+    if (!tpl) return { ok: false, message: '怪物不存在', rewardGem: 0, rewardCoin: 0 };
+    const summary = this.getCodexSummary();
+    if (tpl.unlockChapter > summary.maxReachChapter) {
+      return { ok: false, message: `需到达第 ${tpl.unlockChapter} 章解锁该敌怪`, rewardGem: 0, rewardCoin: 0 };
+    }
+    const codex = this.ensureCodexSave();
+    if (codex.enemyClaimed.includes(monsterId)) {
+      return { ok: false, message: '该敌怪图鉴奖励已领取', rewardGem: 0, rewardCoin: 0 };
+    }
+    const isBossOrElite = tpl.archetype === 'A8';
+    const rewardGem = isBossOrElite ? 20 : 10;
+    const rewardCoin = isBossOrElite ? 500 : 200;
+    codex.enemyClaimed.push(monsterId);
+    this.resources.add({ gem: rewardGem, coin: rewardCoin }, `codex_enemy_${monsterId}`, true);
+    this.persist(true);
+    return { ok: true, message: `收录【${tpl.name}】情报！元宝+${rewardGem} 铜钱+${rewardCoin}`, rewardGem, rewardCoin };
+  }
+
+  /** M3-3.2：一键领取全部可领图鉴奖励（英雄首获 + 里程碑 + 敌怪首遇） */
+  claimAllCodexRewards(): { ok: boolean; message: string; totalGem: number; totalCoin: number } {
+    const summary = this.getCodexSummary();
+    if (summary.totalClaimableCount <= 0) {
+      return { ok: false, message: '暂无可领取的图鉴奖励', totalGem: 0, totalCoin: 0 };
+    }
+    const codex = this.ensureCodexSave();
+    const added: Record<string, number> = {};
+    const mergeAdd = (map: Record<string, number>) => {
+      for (const [k, v] of Object.entries(map)) {
+        if (v > 0) added[k] = (added[k] ?? 0) + v;
+      }
+    };
+
+    for (const hid of summary.claimableHeroes) {
+      const cfg = HERO_MAP[hid];
+      if (cfg && !codex.heroClaimed.includes(hid)) {
+        codex.heroClaimed.push(hid);
+        mergeAdd({ gem: HERO_CODEX_FIRST_GEM[cfg.rarity] });
+      }
+    }
+    for (const cnt of summary.claimableMilestones) {
+      const m = HERO_CODEX_MILESTONES.find((x) => x.count === cnt);
+      if (m && !codex.milestoneClaimed.includes(cnt)) {
+        codex.milestoneClaimed.push(cnt);
+        mergeAdd(m.rewards);
+      }
+    }
+    for (const mid of summary.claimableEnemies) {
+      const tpl = MONSTER_TEMPLATES[mid];
+      if (tpl && !codex.enemyClaimed.includes(mid)) {
+        codex.enemyClaimed.push(mid);
+        const isBoss = tpl.archetype === 'A8';
+        mergeAdd({ gem: isBoss ? 20 : 10, coin: isBoss ? 500 : 200 });
+      }
+    }
+
+    this.resources.add(added, 'codex_claim_all', true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `一键领取图鉴奖励成功！获得元宝 ×${added.gem ?? 0}${added.recruit_token ? ` · 招贤令 ×${added.recruit_token}` : ''}`,
+      totalGem: added.gem ?? 0,
+      totalCoin: added.coin ?? 0,
+    };
   }
 
   /** M3-3.1：领取单套典故永久收藏里程碑元宝奖励 */

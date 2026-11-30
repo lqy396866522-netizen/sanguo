@@ -166,6 +166,7 @@ export function createInitialSaveV2(nowMs: number = TimeService.now()): PlayerSa
       skipConfirmKeys: [],
     },
     loreCollectionClaimed: {},
+    codex: { heroClaimed: [], milestoneClaimed: [], enemyClaimed: [] },
 
     // V1 兼容镜像
     gold: 1200,
@@ -246,6 +247,10 @@ export function syncLegacyToV2(save: PlayerSaveData, nowMs: number = TimeService
 
   if (!save.wall) save.wall = { lv: save.wallLevel ?? 1, traps: [null, null, null], nobilityLv: 1, lastSalaryDay: '' };
   if (!save.loreCollectionClaimed) save.loreCollectionClaimed = {};
+  if (!save.codex) save.codex = { heroClaimed: [], milestoneClaimed: [], enemyClaimed: [] };
+  if (!Array.isArray(save.codex.heroClaimed)) save.codex.heroClaimed = [];
+  if (!Array.isArray(save.codex.milestoneClaimed)) save.codex.milestoneClaimed = [];
+  if (!Array.isArray(save.codex.enemyClaimed)) save.codex.enemyClaimed = [];
   save.wall.lv = save.wallLevel ?? 1;
   if (!save.wall.nobilityLv || save.wall.nobilityLv < 1) save.wall.nobilityLv = 1;
   if (typeof save.wall.lastSalaryDay !== 'string') save.wall.lastSalaryDay = '';

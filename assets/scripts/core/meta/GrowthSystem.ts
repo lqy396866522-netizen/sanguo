@@ -147,9 +147,15 @@ export function calcTotalHeroLevel(save: PlayerSaveData): number {
   return sum;
 }
 
-/** 计算当前 5 人编队总战力（含 V2 阵营羁绊、M3 典故羁绊/永久收藏与城墙加成） */
-export function calcTeamPower(save: PlayerSaveData, bonds: TeamBondSummary, lore?: LoreBondSummary): number {
-  const colAtkPct = lore?.collectionAtkPct ?? 0;
+/** 计算当前 5 人编队总战力（含 V2 阵营羁绊、M3 典故羁绊/永久收藏、图鉴收集与城墙加成） */
+export function calcTeamPower(
+  save: PlayerSaveData,
+  bonds: TeamBondSummary,
+  lore?: LoreBondSummary,
+  extraAtkPct = 0,
+  extraWallHpPct = 0,
+): number {
+  const colAtkPct = (lore?.collectionAtkPct ?? 0) + Math.max(0, extraAtkPct);
   let sum = 0;
   for (const id of save.team) {
     const hs = save.heroes[id];
@@ -169,7 +175,7 @@ export function calcTeamPower(save: PlayerSaveData, bonds: TeamBondSummary, lore
     bonds.generalCritRate * 0.5 +
     bonds.immortalSkillCdReduce * 0.5 +
     loreBonus;
-  const wallBonus = Math.round(save.wallLevel * 50 * (1 + (lore?.collectionWallHpPct ?? 0)));
+  const wallBonus = Math.round(save.wallLevel * 50 * (1 + (lore?.collectionWallHpPct ?? 0) + Math.max(0, extraWallHpPct)));
   return Math.round(sum * bondBonus + wallBonus);
 }
 

@@ -18,6 +18,7 @@ import { ButtonFX } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
 import { BatchStarPopup } from './BatchStarPopup';
+import { CodexPopup } from './CodexPopup';
 import { GuideTargetRegistry } from './GuideOverlay';
 import { HeroDetailView } from './HeroDetailView';
 import { LoreBondPopup } from './LoreBondPopup';
@@ -279,7 +280,13 @@ export class HeroTeamView {
         label: '图鉴',
         short: '鉴',
         color: '#A78BFA',
-        onClick: () => this.deps.onToast('图鉴系统将在 P1 阶段开放'),
+        onClick: () => {
+          new CodexPopup(this.root.parent ?? this.root, {
+            store: this.store,
+            onToast: this.deps.onToast,
+            onChanged: () => this.render(),
+          });
+        },
       },
       {
         key: 'tool_bond',
@@ -316,6 +323,10 @@ export class HeroTeamView {
       });
       createLabel(t.label, 15, '#FFFFFF', btn, 0, -24, 96, Label.HorizontalAlign.CENTER, '#1C100B', 2.5, true);
       if (t.key === 'tool_bond' && this.store.getLoreBondSummary().totalClaimableGem > 0) {
+        const dot = createNode('RedDot', 18, 18, btn, 32, 26);
+        void ArtAssetManager.inst.applyToNode(dot, 'resources', 'art/icons/icon_red_dot');
+      }
+      if (t.key === 'tool_codex' && this.store.getCodexSummary().totalClaimableCount > 0) {
         const dot = createNode('RedDot', 18, 18, btn, 32, 26);
         void ArtAssetManager.inst.applyToNode(dot, 'resources', 'art/icons/icon_red_dot');
       }

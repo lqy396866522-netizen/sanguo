@@ -179,6 +179,15 @@ export function createP0RedDotSystem(store: PlayerStore): {
     ['hero', 'store'],
   );
 
+  sys.registerLeaf(
+    'tab.hero.codex',
+    () => {
+      const summary = store.getCodexSummary();
+      return summary.totalClaimableCount > 0 ? 1 : 0;
+    },
+    ['hero', 'stage', 'store'],
+  );
+
   sys.registerParent('tab.hero', [
     'tab.hero.lineup_empty',
     'tab.hero.deployed_upgrade',
@@ -186,6 +195,7 @@ export function createP0RedDotSystem(store: PlayerStore): {
     'tab.hero.any_star',
     'tab.hero.any_new',
     'tab.hero.lore_bond',
+    'tab.hero.codex',
   ]);
 
   // ---------------- 招贤 Tab 叶子 ----------------

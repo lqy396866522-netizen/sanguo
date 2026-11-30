@@ -371,6 +371,8 @@ export interface PlayerSaveData {
   daily?: DailySaveData;
   /** M3-3.1：每套典故已领取的收藏奖励最高阶数（0~3） */
   loreCollectionClaimed?: Record<string, number>;
+  /** M3-3.2：图鉴领取记录 */
+  codex?: CodexSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
@@ -507,6 +509,50 @@ export interface LoreBondSummary {
   statusDurPct: number;
   ultHealWallPct: number;
   expMultBonus: number;
+}
+
+export interface CodexSaveData {
+  heroClaimed: string[];
+  milestoneClaimed: number[];
+  enemyClaimed: string[];
+}
+
+export interface CodexMilestoneConfig {
+  count: number;
+  rewards: Record<string, number>;
+  desc: string;
+}
+
+export interface EnemyWeaknessMeta {
+  monsterId: MonsterId;
+  spritePath: string;
+  mechanism: string;
+  weakness: string;
+  counterHeroes: string[];
+}
+
+export interface CodexFactionCollectionStatus {
+  faction: FactionId;
+  ownedCount: number;
+  totalCount: number;
+  atkPct: number;
+  wallHpPct: number;
+}
+
+export interface CodexSummary {
+  ownedHeroCount: number;
+  totalHeroCount: number;
+  factionBonus: CodexFactionCollectionStatus[];
+  factionAtkPct: number;
+  factionWallHpPct: number;
+  claimableHeroes: string[];
+  claimableHeroGem: number;
+  claimableMilestones: number[];
+  unlockedEnemyCount: number;
+  totalEnemyCount: number;
+  maxReachChapter: number;
+  claimableEnemies: MonsterId[];
+  totalClaimableCount: number;
 }
 
 export interface GachaPullItem {

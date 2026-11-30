@@ -64,6 +64,7 @@ export interface BattleInitInput {
   teamSaves: HeroSaveState[];
   bonds: TeamBondSummary;
   loreBonds?: LoreBondSummary;
+  codexAtkPct?: number;
   wallMaxHp: number;
   wallDamageReduce: number;
   heroAtkCalculator: (save: HeroSaveState) => number;
@@ -240,7 +241,7 @@ export class BattleWorld {
       if (!cfg) return;
       uniqueFactions.add(cfg.faction);
       if (cfg.id === 'wuzetian') hasWuzetian = true;
-      const loreAtkMult = 1 + (this.loreBonds?.collectionAtkPct ?? 0);
+      const loreAtkMult = 1 + (this.loreBonds?.collectionAtkPct ?? 0) + Math.max(0, input.codexAtkPct ?? 0);
       const baseAtk = Math.round(input.heroAtkCalculator(save) * loreAtkMult);
       this.heroes.push({
         slotIndex: idx,
