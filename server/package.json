@@ -2,7 +2,7 @@
   "name": "sanguo-tafang-server",
   "version": "0.1.0",
   "private": true,
-  "description": "三国塔防后端：NestJS + Prisma(MySQL) + Redis，战斗回放校验复用客户端 core 逻辑",
+  "description": "《主公别放箭》后端：NestJS + Prisma(MySQL) + Redis，战斗回放校验复用客户端 core 逻辑",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server/src/main.js",

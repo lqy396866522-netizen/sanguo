@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-生成商业化暗金/精铁三国 UI 套件、6品质装备/宝石格、6部位装备图标、兵符、背景与底部导航图标。
+生成商业化暗金/精铁华夏古风神话 UI 套件、6品质装备/宝石格、6部位装备图标、兵符、背景与底部导航图标。
 严格遵守 wechat-art-pipeline 规范：assets/resources/art/ 总体积控制在 800KB 以内。
 """
 import os
@@ -204,7 +204,7 @@ def build_equip_and_gem_icons():
 
 
 def build_backgrounds():
-    # 1) bg_hall.jpg: 暗金三国城门沙盘背景 (375x667)
+    # 1) bg_hall.jpg: 暗金古风神话城门沙盘背景 (375x667)
     w, h = 375, 667
     hall = Image.new('RGB', (w, h), (22, 18, 24))
     hd = ImageDraw.Draw(hall)

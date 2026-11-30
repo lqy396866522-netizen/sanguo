@@ -3,7 +3,7 @@ name: sanguo-game-ui-ux
 description: 《主公别放箭》UI/UX 与商业化界面开发规范（借鉴 awesome-gamedev-agent-skills/game-ui-ux）。编写或修改 assets/scripts/view/ 或 GameApp.ts 时必须遵守。
 ---
 
-# 三国塔防 UI/UX 商业化规范
+# 《主公别放箭》UI/UX 商业化规范
 
 ## 1. 严禁研发文案与英文枚举外泄
 - 所有界面文本必须通过中文映射字典转换后展示，**禁止直接拼接以下内部标识**：
