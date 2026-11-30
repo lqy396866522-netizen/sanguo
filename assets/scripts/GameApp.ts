@@ -497,6 +497,7 @@ export class GameApp extends Component {
             else if (action === 'formation') this.openFormation();
             else if (action === 'gacha') this.switchTab('gacha');
             else if (action === 'wall') this.switchTab('wall');
+            else if (action === 'town') this.switchTab('town');
             else if (action === 'bag') this.openBag('all');
             else if (action === 'battle') this.enterBattle(this.store.data.currentStage);
           },

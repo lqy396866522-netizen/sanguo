@@ -295,6 +295,18 @@ export function createP0RedDotSystem(store: PlayerStore): {
   );
   sys.registerParent('tab.town', ['tab.town.collect'], () => (store.data.maxClearedStage ?? 0) >= 3);
 
+  // ---------------- 首页右侧功能红点（M4-4.4 日常 / 签到） ----------------
+  sys.registerLeaf(
+    'hall.daily',
+    () => (store.getDailyTaskSummary().totalClaimable > 0 ? 1 : 0),
+    ['daily_reset', 'stage', 'hero', 'gacha', 'wall', 'idle', 'store'],
+  );
+  sys.registerLeaf(
+    'hall.signin',
+    () => (store.getSigninSummary().totalClaimable > 0 ? 1 : 0),
+    ['daily_reset', 'store'],
+  );
+
   // ---------------- 背包入口红点 ----------------
   sys.registerLeaf(
     'entry.bag',

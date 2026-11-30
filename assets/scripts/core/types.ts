@@ -344,6 +344,19 @@ export interface DailySaveData {
   resetAt: number;
   adCounts: Record<string, number>;
   skipConfirmKeys: string[];
+  taskProgress?: Record<string, number>;
+  taskClaimed?: string[];
+  activity?: number;
+  chestClaimed?: number[];
+}
+
+export interface SigninSaveData {
+  loginDays: number;
+  lastLoginDayKey: number;
+  newbieClaimed: number[];
+  monthlyCycleCount: number;
+  monthlySignedDays: number;
+  monthlyLastSignDayKey: number;
 }
 
 export interface PlayerSaveData {
@@ -379,6 +392,8 @@ export interface PlayerSaveData {
   lordSkills?: LordSkillSaveData;
   /** M4-4.1：城镇 9 建筑与建造队列 */
   town?: TownSaveData;
+  /** M4-4.4：7/30 日签到数据 */
+  signin?: SigninSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
@@ -694,6 +709,60 @@ export interface TownSummary {
   hasReadyToCollect: boolean;
   mansionWallHpPct: number;
   mansionOutputPct: number;
+}
+
+export interface DailyTaskConfig {
+  id: string;
+  title: string;
+  metricKey: string;
+  target: number;
+  activity: number;
+  route: 'hall' | 'team' | 'gacha' | 'wall' | 'town' | 'battle';
+  rewards: Record<string, number>;
+  rewardDesc: string;
+}
+
+export interface DailyActivityChestConfig {
+  threshold: number;
+  rewards: Record<string, number>;
+  desc: string;
+}
+
+export interface DailyTaskItemStatus {
+  config: DailyTaskConfig;
+  progress: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface DailyTaskSummary {
+  activity: number;
+  maxActivity: number;
+  tasks: DailyTaskItemStatus[];
+  chests: Array<DailyActivityChestConfig & { reached: boolean; claimed: boolean }>;
+  claimableTaskCount: number;
+  claimableChestCount: number;
+  totalClaimable: number;
+}
+
+export interface SigninRewardItem {
+  day: number;
+  rewards: Record<string, number>;
+  desc: string;
+  highlight?: boolean;
+}
+
+export interface SigninSummary {
+  loginDays: number;
+  newbieItems: Array<SigninRewardItem & { unlocked: boolean; claimed: boolean }>;
+  newbieClaimableDays: number[];
+  newbieAllClaimed: boolean;
+  monthlySignedDays: number;
+  monthlyCycleCount: number;
+  monthlyCanSignToday: boolean;
+  monthlyMakeupCount: number;
+  monthlyItems: Array<SigninRewardItem & { signed: boolean; isToday: boolean }>;
+  totalClaimable: number;
 }
 
 export interface GachaPullItem {

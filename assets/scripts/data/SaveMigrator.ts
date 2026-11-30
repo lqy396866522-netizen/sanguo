@@ -165,6 +165,10 @@ export function createInitialSaveV2(nowMs: number = TimeService.now()): PlayerSa
       resetAt: nowMs,
       adCounts: {},
       skipConfirmKeys: [],
+      taskProgress: { login: 1 },
+      taskClaimed: [],
+      activity: 0,
+      chestClaimed: [],
     },
     loreCollectionClaimed: {},
     codex: { heroClaimed: [], milestoneClaimed: [], enemyClaimed: [] },
@@ -174,6 +178,14 @@ export function createInitialSaveV2(nowMs: number = TimeService.now()): PlayerSa
       levels: { drum: 1, focus_boost: 1, iron_wall: 1, thunder: 1, soul_banner: 1 },
     },
     town: createInitialTownSave(nowMs),
+    signin: {
+      loginDays: 1,
+      lastLoginDayKey: dayKey,
+      newbieClaimed: [],
+      monthlyCycleCount: 0,
+      monthlySignedDays: 0,
+      monthlyLastSignDayKey: 0,
+    },
 
     // V1 兼容镜像
     gold: 1200,
@@ -267,6 +279,16 @@ export function syncLegacyToV2(save: PlayerSaveData, nowMs: number = TimeService
   }
   if (!save.town) {
     save.town = createInitialTownSave(nowMs);
+  }
+  if (!save.signin) {
+    save.signin = {
+      loginDays: 1,
+      lastLoginDayKey: TimeService.getBeijingDayKey(nowMs),
+      newbieClaimed: [],
+      monthlyCycleCount: 0,
+      monthlySignedDays: 0,
+      monthlyLastSignDayKey: 0,
+    };
   }
   save.wall.lv = save.wallLevel ?? 1;
   if (!save.wall.nobilityLv || save.wall.nobilityLv < 1) save.wall.nobilityLv = 1;

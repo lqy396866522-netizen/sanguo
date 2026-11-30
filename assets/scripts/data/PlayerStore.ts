@@ -2,6 +2,13 @@ import { AD_DAILY_LIMITS, type AdSceneKey } from '../core/AdService.ts';
 import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { HERO_CODEX_FIRST_GEM, HERO_CODEX_MILESTONES } from '../core/configs/CodexConfigs.ts';
+import {
+  DAILY_ACTIVITY_CHESTS,
+  DAILY_TASK_CONFIGS,
+  MONTHLY_30DAY_SIGNIN,
+  MONTHLY_MAKEUP_GEM_COST,
+  NEWBIE_7DAY_SIGNIN,
+} from '../core/configs/DailyTaskConfigs.ts';
 import { HERO_MASTER_CONFIGS } from '../core/configs/HeroMasterConfigs.ts';
 import {
   DEFAULT_LORD_SKILLS_EQUIPPED,
@@ -19,6 +26,7 @@ import {
   TOWN_SPEED_TOKEN_SEC,
 } from '../core/configs/TownConfigs.ts';
 import { evaluateCodexSummary } from '../core/meta/CodexSystem.ts';
+import { evaluateDailyTaskSummary, evaluateSigninSummary } from '../core/meta/DailySystem.ts';
 import { evaluateHeroMaster } from '../core/meta/HeroMasterSystem.ts';
 import {
   createInitialTownSave,
@@ -88,6 +96,7 @@ import { ResourceManager } from '../core/ResourceManager.ts';
 import { TimeService } from '../core/TimeService.ts';
 import type {
   CodexSummary,
+  DailyTaskSummary,
   GachaPullItem,
   HeroMasterSummary,
   HeroMasterTrack,
@@ -98,6 +107,7 @@ import type {
   LoreBondSummary,
   MonsterId,
   PlayerSaveData,
+  SigninSummary,
   SkillPointTarget,
   TeamBondSummary,
   TownBuildingId,
@@ -327,6 +337,24 @@ export class PlayerStore {
       this.state.daily.resetAt = nowMs;
       this.state.daily.adCounts = {};
       this.state.daily.skipConfirmKeys = [];
+      this.state.daily.taskProgress = { login: 1 };
+      this.state.daily.taskClaimed = [];
+      this.state.daily.activity = 0;
+      this.state.daily.chestClaimed = [];
+
+      if (!this.state.signin) {
+        this.state.signin = {
+          loginDays: 1,
+          lastLoginDayKey: todayKey,
+          newbieClaimed: [],
+          monthlyCycleCount: 0,
+          monthlySignedDays: 0,
+          monthlyLastSignDayKey: 0,
+        };
+      } else if (todayKey > this.state.signin.lastLoginDayKey) {
+        this.state.signin.loginDays += 1;
+        this.state.signin.lastLoginDayKey = todayKey;
+      }
 
       if (this.state.idle) {
         this.state.idle.fastAdUsedToday = 0;
@@ -609,6 +637,7 @@ export class PlayerStore {
       return { ok: false, message: `铜钱不足（需要 ${cost}）` };
     }
     ls.levels[skillId] = curLv + 1;
+    this.recordDailyMetric('wall_or_lord', 1);
     this.persist(true);
     return { ok: true, message: `【${cfg.name}】升至 Lv.${curLv + 1}！`, newLevel: curLv + 1 };
   }
@@ -679,6 +708,7 @@ export class PlayerStore {
     town.lastCollectAt[buildingId] = nowMs;
     const added = { [b.produceResource]: b.pendingAmount };
     this.resources.add(added, `town_collect_${buildingId}`, true);
+    this.recordDailyMetric('collect_resource', 1);
     this.persist(true);
     return { ok: true, message: `收取【${b.name}】+${b.pendingAmount}`, added };
   }
@@ -702,6 +732,7 @@ export class PlayerStore {
       }
     }
     this.resources.add(added, 'town_collect_all', true);
+    this.recordDailyMetric('collect_resource', 1);
     this.persist(true);
     return { ok: true, message: '一键收取城镇资源成功！', added };
   }
@@ -774,6 +805,7 @@ export class PlayerStore {
       }
       daily.adCounts.town_speedup = used + 1;
       q.endAtMs = Math.max(nowMs, q.endAtMs - TOWN_AD_SPEEDUP_SEC * 1000);
+      this.recordDailyMetric('share_or_ad', 1);
     } else if (mode === 'gem') {
       const gemCost = getTownInstantGemCost(remainSec);
       if (gemCost > 0 && !this.resources.spend({ gem: gemCost }, 'town_speedup_gem', true).ok) {
@@ -845,14 +877,20 @@ export class PlayerStore {
   /** 抽卡（旧版兼容入口，同步立即落盘） */
   pullGacha(count: 1 | 10, rng?: SeededRng): { ok: boolean; reason?: string; items: GachaPullItem[] } {
     const res = performGacha(this.state, count, rng ?? new SeededRng());
-    if (res.ok) this.persist(true);
+    if (res.ok) {
+      this.recordDailyMetric('gacha_pull', 1);
+      this.persist(true);
+    }
     return res;
   }
 
   /** V1 招贤抽卡（4 阵营池/高级池/新手池，原子扣费转化 + 立即 flush 防切后台丢卡） */
   pullGachaV1(poolId: GachaPoolId, count: 1 | 10, rng?: SeededRng, nowMs: number = TimeService.now()) {
     const res = performGachaV1(this.state, this.resources, poolId, count, rng ?? new SeededRng(), nowMs);
-    if (res.ok) this.persist(true);
+    if (res.ok) {
+      this.recordDailyMetric('gacha_pull', 1);
+      this.persist(true);
+    }
     return res;
   }
 
@@ -1051,6 +1089,7 @@ export class PlayerStore {
       }
       hs.tier += 1;
       const tierUnlockNote = getTierUnlockDesc(hs.tier);
+      this.recordDailyMetric('tier_or_star', 1);
       this.persist(true);
       return {
         ok: true,
@@ -1077,6 +1116,7 @@ export class PlayerStore {
       };
     }
     hs.level += 1;
+    this.recordDailyMetric('hero_upgrade', 1);
     this.persist(false);
     return { ok: true, action: 'level', message: `升级至 Lv.${hs.level}` };
   }
@@ -1228,6 +1268,7 @@ export class PlayerStore {
     if (!hs.skillLv) hs.skillLv = { basic: 1, skill: 1, ult: 1, passive: 1 };
     const target: SkillPointTarget = hs.skillPointTarget ?? 'ult';
     hs.skillLv[target] += 1;
+    this.recordDailyMetric('tier_or_star', 1);
     this.persist(true);
     return {
       ok: true,
@@ -1292,6 +1333,7 @@ export class PlayerStore {
     } else {
       this.state.wall.lv = this.state.wallLevel;
     }
+    this.recordDailyMetric('wall_or_lord', 1);
     this.persist(false);
     return { ok: true, message: `城墙强化至 Lv.${this.state.wallLevel}` };
   }
@@ -1458,6 +1500,7 @@ export class PlayerStore {
     idle.lastClaimAt = nowMs;
     this.state.lastIdleClaimMs = nowMs;
     this.resources.add(calc.rewards, 'idle_claim', true);
+    this.recordDailyMetric('collect_resource', 1);
     this.persist(true);
 
     const patrolEvent = rollPatrolEvent(preview.effectiveMinutes, this.lastPatrolEventId, rng);
@@ -1618,6 +1661,7 @@ export class PlayerStore {
   recordStageStars(stageId: number, stars: 1 | 2 | 3): void {
     const st = ensureStageSave(this.state);
     const prev = st.stars[String(stageId)] ?? 0;
+    this.recordDailyMetric('battle_or_sweep', 1);
     if (stars > prev) {
       st.stars[String(stageId)] = stars;
       st.cleared[String(stageId)] = true;
@@ -1635,7 +1679,10 @@ export class PlayerStore {
   /** 三星扫荡（单次或 N 连，原子扣扫荡令 + 立即落盘） */
   sweepStage(stageId: number, times: number = 1) {
     const res = sweepStageCore(this.state, this.resources, stageId, times);
-    if (res.ok) this.persist(true);
+    if (res.ok) {
+      this.recordDailyMetric('battle_or_sweep', times);
+      this.persist(true);
+    }
     return res;
   }
 
@@ -1914,5 +1961,162 @@ export class PlayerStore {
     const ok = skipNewbieGuideCore(this.state);
     if (ok) this.persist(true);
     return ok;
+  }
+
+  // ==================== M4-4.4 日常任务与 7/30 日签到 ====================
+
+  /** 记录日常任务埋点计数（仅累加当日） */
+  recordDailyMetric(metricKey: string, delta: number = 1): void {
+    const d = Math.max(1, Math.floor(delta));
+    const daily = this.ensureDailyData();
+    if (!daily.taskProgress) daily.taskProgress = { login: 1 };
+    daily.taskProgress[metricKey] = (daily.taskProgress[metricKey] ?? 0) + d;
+  }
+
+  getDailyTaskSummary(): DailyTaskSummary {
+    return evaluateDailyTaskSummary(this.state);
+  }
+
+  claimDailyTask(taskId: string): { ok: boolean; message: string; rewards?: Record<string, number> } {
+    const summary = this.getDailyTaskSummary();
+    const item = summary.tasks.find((t) => t.config.id === taskId);
+    if (!item) return { ok: false, message: '日常任务不存在' };
+    if (!item.completed) return { ok: false, message: `任务未达成 (${item.progress}/${item.config.target})` };
+    if (item.claimed) return { ok: false, message: '该任务奖励今日已领取' };
+
+    const daily = this.ensureDailyData();
+    if (!daily.taskClaimed) daily.taskClaimed = [];
+    daily.taskClaimed.push(taskId);
+    daily.activity = (daily.activity ?? 0) + item.config.activity;
+    this.resources.add(item.config.rewards, `daily_task_${taskId}`, true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `完成【${item.config.title}】！活跃度 +${item.config.activity}`,
+      rewards: item.config.rewards,
+    };
+  }
+
+  claimDailyActivityChest(threshold: number): { ok: boolean; message: string; rewards?: Record<string, number> } {
+    const summary = this.getDailyTaskSummary();
+    const chest = summary.chests.find((c) => c.threshold === threshold);
+    if (!chest) return { ok: false, message: '宝箱档位不存在' };
+    if (!chest.reached) return { ok: false, message: `需活跃度达到 ${threshold}` };
+    if (chest.claimed) return { ok: false, message: '该活跃度宝箱今日已领取' };
+
+    const daily = this.ensureDailyData();
+    if (!daily.chestClaimed) daily.chestClaimed = [];
+    daily.chestClaimed.push(threshold);
+    this.resources.add(chest.rewards, `daily_chest_${threshold}`, true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `开启 ${threshold} 活跃度宝箱！获得 ${chest.desc}`,
+      rewards: chest.rewards,
+    };
+  }
+
+  claimAllDailyTasks(): { ok: boolean; message: string; claimedCount: number } {
+    let claimedCount = 0;
+    const summary = this.getDailyTaskSummary();
+    for (const t of summary.tasks) {
+      if (t.completed && !t.claimed) {
+        if (this.claimDailyTask(t.config.id).ok) claimedCount += 1;
+      }
+    }
+    const summaryAfter = this.getDailyTaskSummary();
+    for (const c of summaryAfter.chests) {
+      if (c.reached && !c.claimed) {
+        if (this.claimDailyActivityChest(c.threshold).ok) claimedCount += 1;
+      }
+    }
+    if (claimedCount === 0) {
+      return { ok: false, message: '暂无可领取的日常奖励', claimedCount: 0 };
+    }
+    return { ok: true, message: `一键领取 ${claimedCount} 项日常与宝箱奖励！`, claimedCount };
+  }
+
+  private ensureSigninData(todayKey: number = TimeService.getBeijingDayKey()) {
+    if (!this.state.signin) {
+      this.state.signin = {
+        loginDays: 1,
+        lastLoginDayKey: todayKey,
+        newbieClaimed: [],
+        monthlyCycleCount: 0,
+        monthlySignedDays: 0,
+        monthlyLastSignDayKey: 0,
+      };
+    }
+    return this.state.signin;
+  }
+
+  getSigninSummary(nowMs: number = TimeService.now()): SigninSummary {
+    return evaluateSigninSummary(this.state, TimeService.getBeijingDayKey(nowMs));
+  }
+
+  claimNewbie7Day(day: number, nowMs: number = TimeService.now()): { ok: boolean; message: string } {
+    const todayKey = TimeService.getBeijingDayKey(nowMs);
+    const signin = this.ensureSigninData(todayKey);
+    const item = NEWBIE_7DAY_SIGNIN.find((x) => x.day === day);
+    if (!item) return { ok: false, message: '7日奖励配置不存在' };
+    if (signin.loginDays < day) return { ok: false, message: `累计登录满 ${day} 天解锁` };
+    if (signin.newbieClaimed.includes(day)) return { ok: false, message: '该日迎新礼已领取' };
+
+    signin.newbieClaimed.push(day);
+    this.resources.add(item.rewards, `signin_7day_${day}`, true);
+    this.persist(true);
+    return { ok: true, message: `领取第 ${day} 日迎新礼：${item.desc}` };
+  }
+
+  claimMonthly30Day(isDoubleAd: boolean = false, nowMs: number = TimeService.now()): { ok: boolean; message: string } {
+    if (this.timeRollbackDetected) {
+      return { ok: false, message: '检测到系统时间异常，请校准后重试' };
+    }
+    const todayKey = TimeService.getBeijingDayKey(nowMs);
+    const signin = this.ensureSigninData(todayKey);
+    if (signin.monthlyLastSignDayKey >= todayKey) {
+      return { ok: false, message: '今日已完成月度签到' };
+    }
+
+    const nextDay = signin.monthlySignedDays >= 30 ? 1 : signin.monthlySignedDays + 1;
+    const cfg = MONTHLY_30DAY_SIGNIN[nextDay - 1];
+    const mult = isDoubleAd ? 2 : 1;
+    const rewards: Record<string, number> = {};
+    for (const [k, v] of Object.entries(cfg.rewards)) {
+      rewards[k] = v * mult;
+    }
+
+    signin.monthlySignedDays = nextDay;
+    signin.monthlyLastSignDayKey = todayKey;
+    if (nextDay >= 30) {
+      signin.monthlyCycleCount += 1;
+      signin.monthlySignedDays = 0;
+    }
+    if (isDoubleAd) this.recordDailyMetric('share_or_ad', 1);
+
+    this.resources.add(rewards, `signin_30day_${nextDay}`, true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `${isDoubleAd ? '双倍' : ''}签到第 ${nextDay} 天成功！获得 ${cfg.desc}`,
+    };
+  }
+
+  makeupMonthly30Day(nowMs: number = TimeService.now()): { ok: boolean; message: string } {
+    const todayKey = TimeService.getBeijingDayKey(nowMs);
+    const summary = this.getSigninSummary(nowMs);
+    if (summary.monthlyMakeupCount <= 0) {
+      return { ok: false, message: '当前没有漏签天数' };
+    }
+    if (!this.resources.spend({ gem: MONTHLY_MAKEUP_GEM_COST }, 'signin_30day_makeup', true).ok) {
+      return { ok: false, message: `补签需要 ${MONTHLY_MAKEUP_GEM_COST} 元宝` };
+    }
+    const signin = this.ensureSigninData(todayKey);
+    const nextDay = Math.min(30, signin.monthlySignedDays + 1);
+    const cfg = MONTHLY_30DAY_SIGNIN[nextDay - 1];
+    signin.monthlySignedDays = nextDay;
+    this.resources.add(cfg.rewards, `signin_30day_makeup_${nextDay}`, true);
+    this.persist(true);
+    return { ok: true, message: `补签第 ${nextDay} 天成功！获得 ${cfg.desc}` };
   }
 }

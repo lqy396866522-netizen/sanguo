@@ -14,11 +14,13 @@ import type { PlayerStore } from '../data/PlayerStore.ts';
 import { BreathMode, ButtonFX, ConfettiLayer, IdleBreath } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
+import { DailyTaskPopup } from './DailyTaskPopup';
 import { showDebugPanelPopup } from './DebugPanelPopup';
 import { GuideTargetRegistry } from './GuideOverlay';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
 import { showIdleRewardPopup } from './IdleRewardPopup';
 import type { ModalQueue } from './ModalQueue';
+import { SigninPopup } from './SigninPopup';
 import {
   attachShineSweep,
   bindThrottleClick,
@@ -31,7 +33,7 @@ import {
   formatNum,
 } from './UIKit';
 
-export type HallRouteAction = 'team' | 'formation' | 'gacha' | 'wall' | 'bag' | 'battle' | 'stage_chest';
+export type HallRouteAction = 'team' | 'formation' | 'gacha' | 'wall' | 'bag' | 'battle' | 'stage_chest' | 'town';
 
 export interface HallCallbacks {
   modalLayer: Node;
@@ -581,12 +583,45 @@ export class HallView {
     const rightStrip = createNode('RightFuncStrip', 92, 446, this.root, 308, 170);
     drawBox(rightStrip, 92, 446, '#1D182C', 46, undefined, 0, 130);
 
+    const dailyHasDot = this.store.getDailyTaskSummary().totalClaimable > 0;
+    const signinHasDot = this.store.getSigninSummary().totalClaimable > 0;
     const rightFuncs = [
-      { label: '日常', shortTag: '日', iconKey: 'func_daily', accentHex: '#FBBF24', dot: true },
-      { label: '签到', shortTag: '签', iconKey: 'func_signin', accentHex: '#F472B6', dot: true },
-      { label: '集市', shortTag: '市', iconKey: 'func_market', accentHex: '#34D399', dot: false },
-      { label: '邮件', shortTag: '邮', iconKey: 'func_mail', accentHex: '#60A5FA', dot: false },
-      { label: '排行', shortTag: '榜', iconKey: 'func_rank', accentHex: '#C084FC', dot: false },
+      {
+        label: '日常',
+        shortTag: '日',
+        iconKey: 'func_daily',
+        accentHex: '#FBBF24',
+        dot: dailyHasDot,
+        onClick: () => {
+          new DailyTaskPopup(this.cb.modalLayer, {
+            store: this.store,
+            onToast: this.cb.onToast,
+            onRoute: (r) => {
+              if (r === 'battle') this.handleChallenge(data.currentStage);
+              else if (r === 'hall') this.render();
+              else this.cb.onRoute(r);
+            },
+            onChanged: () => this.render(),
+          });
+        },
+      },
+      {
+        label: '签到',
+        shortTag: '签',
+        iconKey: 'func_signin',
+        accentHex: '#F472B6',
+        dot: signinHasDot,
+        onClick: () => {
+          new SigninPopup(this.cb.modalLayer, {
+            store: this.store,
+            onToast: this.cb.onToast,
+            onChanged: () => this.render(),
+          });
+        },
+      },
+      { label: '集市', shortTag: '市', iconKey: 'func_market', accentHex: '#34D399', dot: false, onClick: () => comingSoon('集市') },
+      { label: '邮件', shortTag: '邮', iconKey: 'func_mail', accentHex: '#60A5FA', dot: false, onClick: () => comingSoon('邮件') },
+      { label: '排行', shortTag: '榜', iconKey: 'func_rank', accentHex: '#C084FC', dot: false, onClick: () => comingSoon('排行') },
     ];
     rightFuncs.forEach((f, i) => {
       createActivityButton(this.root, 308, 340 - i * 86, {
@@ -596,7 +631,7 @@ export class HallView {
         accentHex: f.accentHex,
         hasRedDot: f.dot,
         size: 70,
-        onClick: () => comingSoon(f.label),
+        onClick: f.onClick,
       });
     });
 
