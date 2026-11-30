@@ -22,6 +22,7 @@ import {
   type ProductConfig,
 } from '../configs/ShopConfigs.ts';
 import type { ResourceManager } from '../ResourceManager.ts';
+import { unlockPaidTrack } from './BattlePassSystem.ts';
 import { TimeService } from '../TimeService.ts';
 import type { PlayerSaveData, ShopOrderRecord, ShopSaveData, TriggerGiftState } from '../types.ts';
 
@@ -239,6 +240,9 @@ export function deliverOrder(
     add('gem', MONTH_CARD.gem);
     const start = Math.max(today, s.monthCard.expireDayKey + 1);
     s.monthCard.expireDayKey = start + MONTH_CARD.days - 1;
+  } else if (product.kind === 'battle_pass') {
+    add('gem', product.gem);
+    unlockPaidTrack(save, resources, nowMs);
   } else if (product.kind === 'trigger_gift') {
     add('gem', product.gem);
     for (const [id, n] of Object.entries(product.rewards ?? {})) add(id, n);

@@ -37,6 +37,17 @@ import {
   sweepExpiredMails,
 } from '../core/meta/MailSystem.ts';
 import {
+  buildPassSummary,
+  buyPassLevel,
+  claimAllPass,
+  claimPassReward,
+  ensurePassToday,
+  recordPassMetric,
+  type PassActionResult,
+  type PassSummary,
+} from '../core/meta/BattlePassSystem.ts';
+import { PASS_PRODUCT_ID } from '../core/configs/BattlePassConfigs.ts';
+import {
   buildShopSummary,
   buyExchangeItem,
   canClaimAdGem,
@@ -2063,6 +2074,8 @@ export class PlayerStore {
     const daily = this.ensureDailyData();
     if (!daily.taskProgress) daily.taskProgress = { login: 1 };
     daily.taskProgress[metricKey] = (daily.taskProgress[metricKey] ?? 0) + d;
+    // M4-4.8：同一埋点同步给战令任务
+    recordPassMetric(this.state, this.resources, metricKey, d);
   }
 
   getDailyTaskSummary(): DailyTaskSummary {
@@ -2735,5 +2748,37 @@ export class PlayerStore {
     const res = grantAdGem(this.state, this.resources, nowMs);
     if (res.ok) this.persist(true);
     return res;
+  }
+
+  // ==================== M4-4.8 战令（新官上任） ====================
+
+  getPassSummary(nowMs: number = TimeService.now()): PassSummary {
+    return buildPassSummary(this.state, this.resources, nowMs);
+  }
+
+  claimPassRewardAt(track: 'free' | 'paid', level: number): PassActionResult {
+    const res = claimPassReward(this.state, this.resources, track, level);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  claimAllPassRewards(): PassActionResult {
+    const res = claimAllPass(this.state, this.resources);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 元宝买级（不涉及真钱，付费开关关闭时也可用） */
+  buyPassLevelWithGem(): PassActionResult {
+    const res = buyPassLevel(this.state, this.resources);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 购买本赛季进阶令：走 4.7 订单流程（付费开关、支付提供者、幂等发货、掉单补发全部复用） */
+  async purchasePassToken(provider: IPaymentProvider | null): Promise<ShopActionResult> {
+    const pass = ensurePassToday(this.state, this.resources);
+    if (pass.paid) return { ok: false, message: '进阶令已激活' };
+    return this.purchaseProduct(provider, PASS_PRODUCT_ID);
   }
 }

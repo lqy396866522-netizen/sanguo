@@ -12,7 +12,9 @@ export function setPayEnabled(v: boolean): void {
   payEnabled = v;
 }
 
-export type ProductKind = 'gem_pack' | 'month_card' | 'trigger_gift';
+import { PASS_PRODUCT_BONUS_GEM, PASS_PRODUCT_ID, PASS_PRODUCT_PRICE_FEN } from './BattlePassConfigs.ts';
+
+export type ProductKind = 'gem_pack' | 'month_card' | 'trigger_gift' | 'battle_pass';
 
 export interface ProductConfig {
   id: string;
@@ -59,7 +61,16 @@ export const STUCK_GIFT: ProductConfig = {
 export const STUCK_FAIL_THRESHOLD = 3;
 export const STUCK_GIFT_DURATION_MS = 24 * 3600_000;
 
-export const ALL_PRODUCTS: ProductConfig[] = [...GEM_PACKS, MONTH_CARD, STUCK_GIFT];
+/** M4-4.8 战令进阶令（当前赛季有效） */
+export const PASS_PRODUCT: ProductConfig = {
+  id: PASS_PRODUCT_ID,
+  kind: 'battle_pass',
+  name: '新官上任·进阶令',
+  priceFen: PASS_PRODUCT_PRICE_FEN,
+  gem: PASS_PRODUCT_BONUS_GEM,
+};
+
+export const ALL_PRODUCTS: ProductConfig[] = [...GEM_PACKS, MONTH_CARD, STUCK_GIFT, PASS_PRODUCT];
 export const PRODUCT_MAP: Record<string, ProductConfig> = Object.fromEntries(
   ALL_PRODUCTS.map((p) => [p.id, p]),
 );

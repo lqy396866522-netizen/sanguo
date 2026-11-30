@@ -8,6 +8,7 @@ import {
   needsTierBreakthrough,
 } from './meta/GrowthSystem.ts';
 import { marketHasRedDot } from './meta/MarketSystem.ts';
+import { passHasRedDot } from './meta/BattlePassSystem.ts';
 import { shopHasRedDot } from './meta/ShopSystem.ts';
 import { getCurrentGuideTask } from './meta/StageManager.ts';
 import { RedDotSystem } from './RedDotSystem.ts';
@@ -311,6 +312,11 @@ export function createP0RedDotSystem(store: PlayerStore): {
   sys.registerLeaf(
     'hall.signin',
     () => (store.getSigninSummary().totalClaimable > 0 ? 1 : 0),
+    ['daily_reset', 'store'],
+  );
+  sys.registerLeaf(
+    'hall.pass',
+    () => (passHasRedDot(store.data) ? 1 : 0),
     ['daily_reset', 'store'],
   );
   sys.registerLeaf(

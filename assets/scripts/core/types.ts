@@ -319,6 +319,25 @@ export interface MarketSaveData {
   slots: MarketSlotSave[];
 }
 
+// ==================== M4-4.8 战令（新官上任） ====================
+
+export interface BattlePassSaveData {
+  /** 赛季号（-1 = 尚未初始化） */
+  seasonId: number;
+  /** 当前赛季累计经验（封顶 满级×每级经验） */
+  xp: number;
+  /** 是否已购买本赛季进阶令 */
+  paid: boolean;
+  claimedFree: number[];
+  claimedPaid: number[];
+  /** 战令任务进度（每日/每周随周期重置） */
+  taskProgress: Record<string, number>;
+  taskDone: Record<string, boolean>;
+  /** 最近一次滚动的北京时间日期键 / 周键 */
+  dayKey: number;
+  weekKey: number;
+}
+
 // ==================== M4-4.7 商城、首充、月卡与 VIP ====================
 
 export type ShopOrderStatus = 'CREATED' | 'PAID' | 'DELIVERED' | 'CLOSED';
@@ -617,6 +636,8 @@ export interface PlayerSaveData {
   barracks?: BarracksSaveData;
   /** M4-4.7：商城、订单、月卡、VIP 与触发礼包 */
   shop?: ShopSaveData;
+  /** M4-4.8：战令（新官上任）赛季进度 */
+  pass?: BattlePassSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;

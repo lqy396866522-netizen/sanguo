@@ -23,6 +23,7 @@ import { GuideTargetRegistry } from './GuideOverlay';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
 import { showIdleRewardPopup } from './IdleRewardPopup';
 import { MailPopup } from './MailPopup';
+import { BattlePassPopup } from './BattlePassPopup';
 import { MarketPopup } from './MarketPopup';
 import { ShopPopup, type ShopTab } from './ShopPopup';
 import { RankPopup } from './RankPopup';
@@ -83,6 +84,17 @@ export class HallView {
       onToast: this.cb.onToast,
       onChanged: () => this.render(),
       initialTab: tab,
+    });
+  }
+
+  /** 打开战令（M4-4.8）；付费开关关闭时自动隐藏进阶轨 */
+  private openBattlePass(): void {
+    new BattlePassPopup(this.cb.modalLayer, {
+      store: this.store,
+      provider: getPaymentProvider(),
+      modalQueue: this.cb.modalQueue,
+      onToast: this.cb.onToast,
+      onChanged: () => this.render(),
     });
   }
 
@@ -551,7 +563,10 @@ export class HallView {
     // 5. 左侧活动列 + 可折叠切换箭头
     const comingSoon = (name: string) => this.cb.onToast(`「${name}」即将开放，敬请期待！`);
     const shopSummary = this.store.getShopSummary();
+    const passSummary = this.store.getPassSummary();
     const collapsed = Boolean(data.settings?.collapseLeftEvents);
+    // 左侧活动按钮个数（决定收起按钮的位置，避免与最后一个按钮重叠）
+    let leftActCount = 5;
     if (!collapsed) {
       const leftActs = [
         {
@@ -577,10 +592,20 @@ export class HallView {
               },
             ]
           : []),
+        {
+          label: '战令',
+          shortTag: '令',
+          iconKey: 'act_battle_pass',
+          accentHex: '#A78BFA',
+          shine: false,
+          dot: passSummary.redDot,
+          onClick: () => this.openBattlePass(),
+        },
         { label: '限时冲刺', shortTag: '冲', iconKey: 'act_rush', accentHex: '#F97316', badge: '5天11时', dot: true, onClick: () => comingSoon('限时冲刺') },
         { label: '赛季活动', shortTag: '季', iconKey: 'act_season', accentHex: '#10B981', shine: true, dot: true, onClick: () => comingSoon('赛季活动') },
         { label: '观影宝藏', shortTag: '影', iconKey: 'act_ad_treasure', accentHex: '#38BDF8', dot: true, onClick: () => comingSoon('观影宝藏') },
       ];
+      leftActCount = leftActs.length;
       leftActs.forEach((a, i) => {
         createActivityButton(this.root, -306, 336 - i * 102, {
           label: a.label,
@@ -597,7 +622,7 @@ export class HallView {
       });
     }
 
-    const collapseY = collapsed ? 360 : -154;
+    const collapseY = collapsed ? 360 : 336 - leftActCount * 102 + 20;
     const collapseBtn = createNode('BtnCollapseLeft', 82, 34, this.root, -306, collapseY);
     collapseBtn.addComponent(ButtonFX);
     drawBox(collapseBtn, 82, 34, '#2A1D2B', 17, '#B88B5A', 1.2, 195);
