@@ -20,6 +20,7 @@ import {
   formatNum,
   RARITY_COLORS,
 } from './UIKit';
+import { GuideTargetRegistry } from './GuideOverlay';
 
 type FactionFilter = 'all' | FactionId;
 const PRESET_NAME_POOL = ['推图主力', '毒爆队', '冰火队', '暴击队', '控场队', '守城队'];
@@ -471,9 +472,12 @@ export class FormationView {
       });
     }, 18);
 
-    createButton('保存出战', 186, 66, '#16A34A', '#86EFAC', bar, 246, 0, () => {
+    const saveBtn = createButton('保存出战', 186, 66, '#16A34A', '#86EFAC', bar, 246, 0, () => {
       this.saveAndClose();
     }, 20);
+    if (this.store.getCurrentGuideStep()?.step === 9) {
+      GuideTargetRegistry.register('btn_formation_save', saveBtn);
+    }
   }
 
   private saveAndClose(): void {
@@ -483,6 +487,9 @@ export class FormationView {
       return;
     }
     const res = this.store.setLineupSlots(active);
+    if (res.ok && this.store.getCurrentGuideStep()?.step === 9) {
+      this.store.advanceGuideStep(9);
+    }
     this.deps.onToast(res.message);
     this.deps.onClose();
   }

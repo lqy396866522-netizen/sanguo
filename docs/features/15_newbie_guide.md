@@ -49,8 +49,8 @@
   - Step 6：`hero_upgrade_first`（门客首行升级按钮）
   - Step 7：`tab_gacha`（底部【招贤】Tab）
   - Step 8：`gacha_pull_one`（招贤【招 1 次】按钮）
-  - Step 9：`btn_formation`（布阵与一键最强）
-  - Step 10：`guide_task_bar`（主线底部引导任务条，点击后置 `999` 正式结束强引导）
+  - Step 9：主线 `btn_formation` 进入布阵后高亮 `btn_formation_save`（保存出战）；**点布阵不推进步数**，保存成功并回到主线后才进入 Step 10
+  - Step 10：`guide_task_bar`（仅主线 Tab 且无布阵/战斗全屏遮罩时高亮；点击后置 `999` 正式结束强引导）
 - **【控件 02】非高亮半透明遮罩区**
   - 点击交互：拦截事件不穿透，轻播高亮框脉冲回弹提醒点击目标区。
 - **【控件 03】右上角【跳过引导】按钮（`step >= 4` 显示）**

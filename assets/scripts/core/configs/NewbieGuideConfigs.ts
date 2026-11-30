@@ -80,7 +80,7 @@ export const NEWBIE_GUIDE_STEPS: NewbieGuideStepConfig[] = [
   {
     step: 10,
     targetKey: 'guide_task_bar',
-    bubbleText: '跟着下方军令推进，主公大业可成！',
+    bubbleText: '跟着下方任务条，继续推进征战！',
     isSatisfied: (s) => (s.maxClearedStage ?? 0) >= 2,
   },
 ];

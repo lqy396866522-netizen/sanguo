@@ -37,6 +37,16 @@ export class GuideTargetRegistry {
 
 const TARGET_LOOKUP_TIMEOUT_MS = 3000; // 3 秒找不到目标节点自动释放遮罩防死锁
 
+/** Step 9 布阵：布阵弹层内完成保存后才推进（见 FormationView.saveAndClose） */
+const FORMATION_SAVE_TARGET_KEY = 'btn_formation_save';
+
+export interface GuideOverlayDeps {
+  /** 全屏遮罩类弹层（布阵/战斗）打开时不应高亮主线背面节点 */
+  isBlockingOverlayOpen?: () => boolean;
+  /** Step 10 引导任务条仅应在主线 Tab 展示 */
+  isHallTabActive?: () => boolean;
+}
+
 /**
  * 全局最高层新手强引导高亮挖孔遮罩（M2-15）
  * - 4 块半透明矩形拼接挖孔，目标区域事件 100% 穿透给真实业务按钮
@@ -48,14 +58,16 @@ export class GuideOverlay {
   readonly root: Node;
   private store: PlayerStore;
   private modalQueue: ModalQueue;
+  private deps: GuideOverlayDeps;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private lookupStartedAt = 0;
   private renderedStep = -1;
   private lastTargetNode: Node | null = null;
 
-  constructor(parent: Node, store: PlayerStore, modalQueue: ModalQueue) {
+  constructor(parent: Node, store: PlayerStore, modalQueue: ModalQueue, deps: GuideOverlayDeps = {}) {
     this.store = store;
     this.modalQueue = modalQueue;
+    this.deps = deps;
     this.root = createNode('GuideOverlayRoot', DESIGN_W, DESIGN_H, parent, 0, 0);
     this.root.active = false;
     this.startWatcher();
@@ -80,7 +92,7 @@ export class GuideOverlay {
       return;
     }
 
-    const target = GuideTargetRegistry.get(stepCfg.targetKey);
+    const target = this.resolveGuideTarget(stepCfg.step, stepCfg.targetKey);
     if (!target) {
       if (this.renderedStep !== stepCfg.step) {
         this.lookupStartedAt = Date.now();
@@ -106,6 +118,21 @@ export class GuideOverlay {
     destroyChildren(this.root);
     this.root.active = false;
     this.lastTargetNode = null;
+    this.renderedStep = -1;
+  }
+
+  private resolveGuideTarget(step: number, targetKey: string): Node | null {
+    if (step === 9) {
+      return (
+        GuideTargetRegistry.get(FORMATION_SAVE_TARGET_KEY) ?? GuideTargetRegistry.get(targetKey)
+      );
+    }
+    if (step === 10) {
+      if (this.deps.isBlockingOverlayOpen?.()) return null;
+      if (this.deps.isHallTabActive && !this.deps.isHallTabActive()) return null;
+      return GuideTargetRegistry.get(targetKey);
+    }
+    return GuideTargetRegistry.get(targetKey);
   }
 
   private renderHoleMask(step: number, bubbleText: string, target: Node): void {
@@ -194,12 +221,14 @@ export class GuideOverlay {
       }, 17);
     }
 
-    // 监听目标按钮点击一次即推进对应步骤（透传不吞事件）
-    const onTargetHit = () => {
-      this.store.advanceGuideStep(step);
-      this.hide();
-    };
-    target.once(Node.EventType.TOUCH_END, onTargetHit);
+    // Step 9：点「布阵」只打开编队页，须在编队内「保存出战」后由业务推进（不透传推进）
+    if (step !== 9) {
+      const onTargetHit = () => {
+        this.store.advanceGuideStep(step);
+        this.hide();
+      };
+      target.once(Node.EventType.TOUCH_END, onTargetHit);
+    }
   }
 
   destroy(): void {
