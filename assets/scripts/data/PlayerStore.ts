@@ -29,6 +29,14 @@ import { evaluateCodexSummary } from '../core/meta/CodexSystem.ts';
 import { evaluateDailyTaskSummary, evaluateSigninSummary } from '../core/meta/DailySystem.ts';
 import { evaluateHeroMaster } from '../core/meta/HeroMasterSystem.ts';
 import {
+  buildMailSummary,
+  createInitialMailSave,
+  deliverMailToSave,
+  grantMailAttachments,
+  hasAttachments,
+  sweepExpiredMails,
+} from '../core/meta/MailSystem.ts';
+import {
   createInitialTownSave,
   evaluateTownSummary,
   settleFinishedTownQueues,
@@ -101,10 +109,13 @@ import type {
   HeroMasterSummary,
   HeroMasterTrack,
   HeroSaveState,
+  IMailProvider,
   LordSkillId,
   LordSkillSaveData,
   LoreBondId,
   LoreBondSummary,
+  MailItem,
+  MailSummary,
   MonsterId,
   PlayerSaveData,
   SigninSummary,
@@ -2118,5 +2129,141 @@ export class PlayerStore {
     this.resources.add(cfg.rewards, `signin_30day_makeup_${nextDay}`, true);
     this.persist(true);
     return { ok: true, message: `补签第 ${nextDay} 天成功！获得 ${cfg.desc}` };
+  }
+
+  // ==================== M4-4.5 邮件系统 ====================
+
+  private ensureMailSave(nowMs: number = TimeService.now()) {
+    if (!this.state.mails) {
+      this.state.mails = createInitialMailSave(nowMs);
+    }
+    return this.state.mails;
+  }
+
+  /** 获取收件箱汇总（自动结算 30 天到期邮件转背包） */
+  getMailSummary(nowMs: number = TimeService.now()): MailSummary {
+    this.ensureMailSave(nowMs);
+    const converted = sweepExpiredMails(this.state, this.resources, nowMs);
+    if (converted > 0) this.persist(true);
+    return buildMailSummary(this.state, converted);
+  }
+
+  /** 幂等下发单封本地/补偿/排行/活动邮件 */
+  deliverMail(
+    mail: Omit<MailItem, 'read' | 'claimed'> & { read?: boolean; claimed?: boolean },
+    nowMs: number = TimeService.now(),
+  ): boolean {
+    const ok = deliverMailToSave(this.state, this.resources, mail, nowMs);
+    if (ok) this.persist(true);
+    return ok;
+  }
+
+  /** 从远端云接口增量拉取并合并全服广播/个人定向邮件 */
+  async syncRemoteMails(provider: IMailProvider, nowMs: number = TimeService.now()): Promise<number> {
+    const mails = this.ensureMailSave(nowMs);
+    const uid = this.state.uid ?? 'local';
+    const incoming = await provider.fetchPendingMails(uid, mails.ackedGlobalIds);
+    let addedCount = 0;
+    const ackIds: string[] = [];
+
+    for (const item of incoming) {
+      if (deliverMailToSave(this.state, this.resources, item, nowMs)) {
+        addedCount += 1;
+      }
+      if (!mails.ackedGlobalIds.includes(item.mailId)) {
+        mails.ackedGlobalIds.push(item.mailId);
+      }
+      ackIds.push(item.mailId);
+    }
+
+    if (mails.ackedGlobalIds.length > 500) {
+      mails.ackedGlobalIds = mails.ackedGlobalIds.slice(-500);
+    }
+    if (addedCount > 0 || ackIds.length > 0) {
+      this.persist(true);
+    }
+    if (ackIds.length > 0 && provider.ackMailPulled) {
+      await provider.ackMailPulled(uid, ackIds);
+    }
+    return addedCount;
+  }
+
+  readMail(mailId: string): boolean {
+    const mails = this.ensureMailSave();
+    const m = mails.items.find((x) => x.mailId === mailId);
+    if (!m || m.read) return false;
+    m.read = true;
+    this.persist(false);
+    return true;
+  }
+
+  markAllMailsRead(): { ok: boolean; message: string; count: number } {
+    const mails = this.ensureMailSave();
+    let count = 0;
+    for (const m of mails.items) {
+      if (!m.read) {
+        m.read = true;
+        count += 1;
+      }
+    }
+    if (count > 0) this.persist(true);
+    return { ok: count > 0, message: count > 0 ? `已将 ${count} 封邮件标为已读` : '暂无未读邮件', count };
+  }
+
+  claimMail(mailId: string): { ok: boolean; message: string } {
+    const mails = this.ensureMailSave();
+    const m = mails.items.find((x) => x.mailId === mailId);
+    if (!m) return { ok: false, message: '邮件不存在' };
+    m.read = true;
+    if (m.claimed || !hasAttachments(m)) {
+      this.persist(false);
+      return { ok: false, message: '该邮件无未领附件' };
+    }
+    m.claimed = true;
+    grantMailAttachments(this.state, this.resources, m.attachments, `mail_claim_${mailId}`);
+    this.persist(true);
+    return { ok: true, message: `已领取【${m.title}】附件！` };
+  }
+
+  claimAllMails(): { ok: boolean; message: string; count: number } {
+    const mails = this.ensureMailSave();
+    let count = 0;
+    for (const m of mails.items) {
+      if (!m.claimed && hasAttachments(m)) {
+        m.read = true;
+        m.claimed = true;
+        grantMailAttachments(this.state, this.resources, m.attachments, `mail_claim_all_${m.mailId}`);
+        count += 1;
+      }
+    }
+    if (count === 0) return { ok: false, message: '暂无可领取附件的邮件', count: 0 };
+    this.persist(true);
+    return { ok: true, message: `一键领取 ${count} 封邮件附件成功！`, count };
+  }
+
+  deleteMail(mailId: string): { ok: boolean; message: string } {
+    const mails = this.ensureMailSave();
+    const idx = mails.items.findIndex((x) => x.mailId === mailId);
+    if (idx < 0) return { ok: false, message: '邮件不存在' };
+    const m = mails.items[idx];
+    if (!m.claimed && hasAttachments(m)) {
+      return { ok: false, message: '请先领取附件后再删除' };
+    }
+    mails.items.splice(idx, 1);
+    this.persist(true);
+    return { ok: true, message: '已删除邮件' };
+  }
+
+  clearReadClaimedMails(): { ok: boolean; message: string; count: number } {
+    const mails = this.ensureMailSave();
+    const before = mails.items.length;
+    mails.items = mails.items.filter((m) => !(m.read && m.claimed));
+    const removed = before - mails.items.length;
+    if (removed > 0) this.persist(true);
+    return {
+      ok: removed > 0,
+      message: removed > 0 ? `已清理 ${removed} 封已读已领邮件` : '暂无可清理的已领邮件',
+      count: removed,
+    };
   }
 }

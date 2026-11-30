@@ -394,6 +394,8 @@ export interface PlayerSaveData {
   town?: TownSaveData;
   /** M4-4.4：7/30 日签到数据 */
   signin?: SigninSaveData;
+  /** M4-4.5：收件箱邮件数据 */
+  mails?: MailSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
@@ -763,6 +765,40 @@ export interface SigninSummary {
   monthlyMakeupCount: number;
   monthlyItems: Array<SigninRewardItem & { signed: boolean; isToday: boolean }>;
   totalClaimable: number;
+}
+
+export type MailType = 'system' | 'rank' | 'activity' | 'compensate';
+
+export interface MailItem {
+  mailId: string;
+  type: MailType;
+  title: string;
+  content: string;
+  sender: string;
+  attachments: Record<string, number>;
+  createdAt: number;
+  expireAt: number;
+  read: boolean;
+  claimed: boolean;
+}
+
+export interface MailSaveData {
+  items: MailItem[];
+  deliveredIds: string[];
+  ackedGlobalIds: string[];
+}
+
+export interface MailSummary {
+  items: MailItem[];
+  unreadCount: number;
+  claimableCount: number;
+  redDotCount: number;
+  autoConvertedExpiredCount: number;
+}
+
+export interface IMailProvider {
+  fetchPendingMails(uid: string, ackedGlobalIds: string[]): Promise<Array<Omit<MailItem, 'read' | 'claimed'>>>;
+  ackMailPulled?(uid: string, mailIds: string[]): Promise<void>;
 }
 
 export interface GachaPullItem {

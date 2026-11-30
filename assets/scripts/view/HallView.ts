@@ -19,6 +19,7 @@ import { showDebugPanelPopup } from './DebugPanelPopup';
 import { GuideTargetRegistry } from './GuideOverlay';
 import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } from './HallPopups';
 import { showIdleRewardPopup } from './IdleRewardPopup';
+import { MailPopup } from './MailPopup';
 import type { ModalQueue } from './ModalQueue';
 import { SigninPopup } from './SigninPopup';
 import {
@@ -585,6 +586,7 @@ export class HallView {
 
     const dailyHasDot = this.store.getDailyTaskSummary().totalClaimable > 0;
     const signinHasDot = this.store.getSigninSummary().totalClaimable > 0;
+    const mailHasDot = this.store.getMailSummary().redDotCount > 0;
     const rightFuncs = [
       {
         label: '日常',
@@ -620,7 +622,20 @@ export class HallView {
         },
       },
       { label: '集市', shortTag: '市', iconKey: 'func_market', accentHex: '#34D399', dot: false, onClick: () => comingSoon('集市') },
-      { label: '邮件', shortTag: '邮', iconKey: 'func_mail', accentHex: '#60A5FA', dot: false, onClick: () => comingSoon('邮件') },
+      {
+        label: '邮件',
+        shortTag: '邮',
+        iconKey: 'func_mail',
+        accentHex: '#60A5FA',
+        dot: mailHasDot,
+        onClick: () => {
+          new MailPopup(this.cb.modalLayer, {
+            store: this.store,
+            onToast: this.cb.onToast,
+            onChanged: () => this.render(),
+          });
+        },
+      },
       { label: '排行', shortTag: '榜', iconKey: 'func_rank', accentHex: '#C084FC', dot: false, onClick: () => comingSoon('排行') },
     ];
     rightFuncs.forEach((f, i) => {

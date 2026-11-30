@@ -306,6 +306,11 @@ export function createP0RedDotSystem(store: PlayerStore): {
     () => (store.getSigninSummary().totalClaimable > 0 ? 1 : 0),
     ['daily_reset', 'store'],
   );
+  sys.registerLeaf(
+    'hall.mail',
+    () => (store.getMailSummary().redDotCount > 0 ? 1 : 0),
+    ['store'],
+  );
 
   // ---------------- 背包入口红点 ----------------
   sys.registerLeaf(
