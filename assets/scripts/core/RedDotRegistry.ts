@@ -284,8 +284,16 @@ export function createP0RedDotSystem(store: PlayerStore): {
   );
 
   // ---------------- 城镇 Tab（通关 1-3 未解锁守卫，P0 恒为 0） ----------------
-  sys.registerLeaf('tab.town.idle', () => 0, ['stage']);
-  sys.registerParent('tab.town', ['tab.town.idle'], () => (store.data.maxClearedStage ?? 0) >= 3);
+  // ---------------- 城镇 Tab 叶子（通关 1-3 解锁守卫） ----------------
+  sys.registerLeaf(
+    'tab.town.collect',
+    () => {
+      const s = store.getTownSummary();
+      return s.hasReadyToCollect ? 1 : 0;
+    },
+    ['stage', 'store'],
+  );
+  sys.registerParent('tab.town', ['tab.town.collect'], () => (store.data.maxClearedStage ?? 0) >= 3);
 
   // ---------------- 背包入口红点 ----------------
   sys.registerLeaf(

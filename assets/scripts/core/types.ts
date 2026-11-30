@@ -377,6 +377,8 @@ export interface PlayerSaveData {
   heroMasterClaimed?: HeroMasterClaimMap;
   /** M3-3.5：主公技与装配槽位 */
   lordSkills?: LordSkillSaveData;
+  /** M4-4.1：城镇 9 建筑与建造队列 */
+  town?: TownSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
@@ -626,6 +628,72 @@ export interface LordSkillRuntime {
   cooldown: number;
   cdRemaining: number;
   colorHex: string;
+}
+
+export type TownBuildingId =
+  | 'mansion'
+  | 'academy'
+  | 'recruit'
+  | 'market'
+  | 'lumber'
+  | 'iron'
+  | 'bank'
+  | 'granary'
+  | 'barracks';
+
+export type TownBuildingCategory = 'core' | 'resource' | 'feature';
+
+export interface TownBuildingConfig {
+  id: TownBuildingId;
+  name: string;
+  category: TownBuildingCategory;
+  maxLevel: number;
+  produceResource?: 'wood' | 'iron' | 'coin' | 'food';
+  baseRatePerHour?: number;
+  iconKey: string;
+  colorHex: string;
+  desc: string;
+}
+
+export interface TownBuildQueueItem {
+  buildingId: TownBuildingId;
+  targetLevel: number;
+  startAtMs: number;
+  endAtMs: number;
+}
+
+export interface TownSaveData {
+  levels: Record<TownBuildingId, number>;
+  lastCollectAt: Record<string, number>;
+  queues: TownBuildQueueItem[];
+}
+
+export interface TownBuildingSummary {
+  id: TownBuildingId;
+  name: string;
+  category: TownBuildingCategory;
+  level: number;
+  maxLevel: number;
+  produceResource?: 'wood' | 'iron' | 'coin' | 'food';
+  ratePerHour: number;
+  pendingAmount: number;
+  upgradingItem: TownBuildQueueItem | null;
+  remainSec: number;
+  upgradeCost: { coin: number; wood: number; iron: number };
+  upgradeDurationSec: number;
+  canUpgrade: boolean;
+  blockReason?: string;
+}
+
+export interface TownSummary {
+  maxQueues: number;
+  activeQueues: TownBuildQueueItem[];
+  buildings: TownBuildingSummary[];
+  totalPendingByResource: Record<string, number>;
+  hasPendingResources: boolean;
+  hasReadyToCollect: boolean;
+  mansionWallHpPct: number;
+  mansionOutputPct: number;
 }
 
 export interface GachaPullItem {

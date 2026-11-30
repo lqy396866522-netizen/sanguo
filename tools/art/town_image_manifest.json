@@ -1,0 +1,76 @@
+{
+  "sourceDoc": "docs/features/22_town_system.md",
+  "items": [
+    {
+      "id": "bg_town_main",
+      "destDir": "art_src/town_raw",
+      "destFile": "bg_town_main.jpg",
+      "aspectRatio": "9:16",
+      "output_format": "jpeg",
+      "prompt": "9:16竖屏手机游戏主城沙盘俯瞰背景图，Q版2.5D休闲国风扁平厚涂画风（风格类似《城主别慌张》），暖金黄昏光线，画面极其简洁干净、低饱和度、无杂乱建筑细节。中央大面积留白为浅棕暖黄石板广场与柔和青草坡地，四周点缀简笔城墙垛口轮廓与远山云雾。严禁出现具体房屋建筑、严禁人物、无文字、无UI按钮、无水印。"
+    },
+    {
+      "id": "building_mansion",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_mansion.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：城主府邸大殿，2.5D等距视角（Isometric），朱红柱子与琉璃金瓦飞檐，大红门前有小石阶，Q版厚涂手绘质感，粗深色描边，圆润可爱，精致立体。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_academy",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_academy.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：国风书院藏书阁，2.5D等距视角（Isometric），青瓦木楼双层飞檐，门前摆放竹简书卷与八卦日晷小摆件，Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_recruit",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_recruit.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：招贤馆酒肆点将台，2.5D等距视角（Isometric），红金喜庆门楼挂大红灯笼与一面“招”字空旗帜（旗帜无文字仅绘金色战鼓纹），Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_market",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_market.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：古风繁华集市商铺，2.5D等距视角（Isometric），暖木棚架配红白条纹布篷，摊位摆满金元宝与陶瓷罐，Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_lumber",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_lumber.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：古风伐木场工坊，2.5D等距视角（Isometric），简朴木屋旁堆放整齐的圆木堆、水车与小斧头木桩，Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_iron",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_iron.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：玄铁矿洞与炼铁炉，2.5D等距视角（Isometric），岩石矿洞口配矿车轨道与发光紫蓝玄铁矿石、冒着暖火的锻造小熔炉，Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_bank",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_bank.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：古风钱庄金库，2.5D等距视角（Isometric），金顶石砌小阁楼，门前摆着超大金元宝雕塑与聚宝盆，Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_granary",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_granary.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：古风大粮仓，2.5D等距视角（Isometric），圆顶草檐木仓配麻袋稻谷堆与金黄麦穗，Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    },
+    {
+      "id": "building_barracks",
+      "destDir": "art_src/town_raw",
+      "destFile": "building_barracks.png",
+      "aspectRatio": "1:1",
+      "prompt": "2D古风Q版手机游戏建筑图标：守城兵营校场，2.5D等距视角（Isometric），深红木质军帐营垒配兵器架、盾牌与练兵木桩，Q版厚涂手绘质感，粗深色描边。纯白底色（#FFFFFF），居中无文字无阴影溢出无水印。"
+    }
+  ]
+}

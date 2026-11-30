@@ -1,4 +1,5 @@
 import { STARTER_HERO_IDS } from '../core/configs/HeroConfigs.ts';
+import { createInitialTownSave } from '../core/meta/TownSystem.ts';
 import { TimeService } from '../core/TimeService.ts';
 import type { HeroSaveState, PlayerSaveData } from '../core/types.ts';
 
@@ -172,6 +173,7 @@ export function createInitialSaveV2(nowMs: number = TimeService.now()): PlayerSa
       equipped: ['drum', 'iron_wall', 'thunder'],
       levels: { drum: 1, focus_boost: 1, iron_wall: 1, thunder: 1, soul_banner: 1 },
     },
+    town: createInitialTownSave(nowMs),
 
     // V1 兼容镜像
     gold: 1200,
@@ -262,6 +264,9 @@ export function syncLegacyToV2(save: PlayerSaveData, nowMs: number = TimeService
       equipped: ['drum', 'iron_wall', 'thunder'],
       levels: { drum: 1, focus_boost: 1, iron_wall: 1, thunder: 1, soul_banner: 1 },
     };
+  }
+  if (!save.town) {
+    save.town = createInitialTownSave(nowMs);
   }
   save.wall.lv = save.wallLevel ?? 1;
   if (!save.wall.nobilityLv || save.wall.nobilityLv < 1) save.wall.nobilityLv = 1;

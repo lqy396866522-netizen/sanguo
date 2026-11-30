@@ -10,8 +10,21 @@ import {
 } from '../core/configs/LordSkillConfigs.ts';
 import { LORE_BOND_CONFIGS, LORE_BOND_MAP } from '../core/configs/LoreBondConfigs.ts';
 import { MONSTER_TEMPLATES } from '../core/configs/MonsterConfigs.ts';
+import {
+  getTownInstantGemCost,
+  TOWN_AD_DAILY_LIMIT,
+  TOWN_AD_SPEEDUP_SEC,
+  TOWN_BUILDING_MAP,
+  TOWN_FREE_FINISH_SEC,
+  TOWN_SPEED_TOKEN_SEC,
+} from '../core/configs/TownConfigs.ts';
 import { evaluateCodexSummary } from '../core/meta/CodexSystem.ts';
 import { evaluateHeroMaster } from '../core/meta/HeroMasterSystem.ts';
+import {
+  createInitialTownSave,
+  evaluateTownSummary,
+  settleFinishedTownQueues,
+} from '../core/meta/TownSystem.ts';
 import { getNextNobilityConfig, getNobilityConfig } from '../core/configs/NobilityConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { evaluateLoreBonds, evaluateTeamBonds } from '../core/meta/BondSystem.ts';
@@ -87,6 +100,8 @@ import type {
   PlayerSaveData,
   SkillPointTarget,
   TeamBondSummary,
+  TownBuildingId,
+  TownSummary,
 } from '../core/types.ts';
 import type { IRepository, LoadSaveResult } from './IRepository.ts';
 import { LocalRepository } from './LocalRepository.ts';
@@ -356,12 +371,14 @@ export class PlayerStore {
   getTeamPower(): number {
     const codex = this.getCodexSummary();
     const master = this.getHeroMasterSummary();
+    const mansionLv = Math.max(1, this.state.town?.levels?.mansion ?? 1);
+    const mansionWallPct = (mansionLv - 1) * 0.02;
     return calcTeamPower(
       this.state,
       this.getTeamBonds(),
       this.getLoreBondSummary(),
       codex.factionAtkPct + master.totalAtkPct,
-      codex.factionWallHpPct + master.totalWallHpPct,
+      codex.factionWallHpPct + master.totalWallHpPct + mansionWallPct,
     );
   }
 
@@ -387,11 +404,13 @@ export class PlayerStore {
     const lore = this.getLoreBondSummary();
     const codex = this.getCodexSummary();
     const master = this.getHeroMasterSummary();
+    const mansionLv = Math.max(1, this.state.town?.levels?.mansion ?? 1);
+    const mansionWallPct = (mansionLv - 1) * 0.02;
     return calcTotalWallBattleStats(
       this.state.wallLevel,
       this.getNobilityLevel(),
       this.getTeamHeroSaves(),
-      lore.collectionWallHpPct + codex.factionWallHpPct + master.totalWallHpPct,
+      lore.collectionWallHpPct + codex.factionWallHpPct + master.totalWallHpPct + mansionWallPct,
     );
   }
 
@@ -622,6 +641,155 @@ export class PlayerStore {
     ls.equipped.splice(idx, 1);
     this.persist(true);
     return { ok: true, message: `已卸下【${LORD_SKILL_MAP[skillId]?.name ?? skillId}】` };
+  }
+
+  // ==================== M4-4.1 城镇框架（9建筑/队列/加速/收取） ====================
+
+  private ensureTownSave(nowMs: number = TimeService.now()) {
+    if (!this.state.town) {
+      this.state.town = createInitialTownSave(nowMs);
+    }
+    return this.state.town;
+  }
+
+  /** 获取城镇总览（自动结算已到期建造队列） */
+  getTownSummary(nowMs: number = TimeService.now()): TownSummary {
+    const town = this.ensureTownSave(nowMs);
+    const finished = settleFinishedTownQueues(town, nowMs);
+    if (finished.length > 0) {
+      this.persist(true);
+    }
+    return evaluateTownSummary(this.state, nowMs);
+  }
+
+  /** 收取单个资源建筑气泡 */
+  collectTownBuilding(
+    buildingId: TownBuildingId,
+    nowMs: number = TimeService.now(),
+  ): { ok: boolean; message: string; added?: Record<string, number> } {
+    const summary = this.getTownSummary(nowMs);
+    const b = summary.buildings.find((x) => x.id === buildingId);
+    if (!b || b.category !== 'resource' || !b.produceResource) {
+      return { ok: false, message: '该建筑不产出资源' };
+    }
+    if (b.pendingAmount <= 0) {
+      return { ok: false, message: '暂无可收取的资源' };
+    }
+    const town = this.ensureTownSave(nowMs);
+    town.lastCollectAt[buildingId] = nowMs;
+    const added = { [b.produceResource]: b.pendingAmount };
+    this.resources.add(added, `town_collect_${buildingId}`, true);
+    this.persist(true);
+    return { ok: true, message: `收取【${b.name}】+${b.pendingAmount}`, added };
+  }
+
+  /** 一键收取全部资源建筑 */
+  collectAllTownResources(nowMs: number = TimeService.now()): {
+    ok: boolean;
+    message: string;
+    added: Record<string, number>;
+  } {
+    const summary = this.getTownSummary(nowMs);
+    if (!summary.hasPendingResources) {
+      return { ok: false, message: '暂无可收取的资源', added: {} };
+    }
+    const town = this.ensureTownSave(nowMs);
+    const added: Record<string, number> = {};
+    for (const b of summary.buildings) {
+      if (b.category === 'resource' && b.produceResource && b.pendingAmount > 0) {
+        town.lastCollectAt[b.id] = nowMs;
+        added[b.produceResource] = (added[b.produceResource] ?? 0) + b.pendingAmount;
+      }
+    }
+    this.resources.add(added, 'town_collect_all', true);
+    this.persist(true);
+    return { ok: true, message: '一键收取城镇资源成功！', added };
+  }
+
+  /** 发起建筑升级（扣费并加入建造队列） */
+  startTownUpgrade(
+    buildingId: TownBuildingId,
+    nowMs: number = TimeService.now(),
+  ): { ok: boolean; message: string } {
+    const summary = this.getTownSummary(nowMs);
+    const b = summary.buildings.find((x) => x.id === buildingId);
+    if (!b) return { ok: false, message: '建筑不存在' };
+    if (!b.canUpgrade) {
+      return { ok: false, message: b.blockReason ?? '暂不可升级' };
+    }
+    const costMap: Record<string, number> = {};
+    if (b.upgradeCost.coin > 0) costMap.coin = b.upgradeCost.coin;
+    if (b.upgradeCost.wood > 0) costMap.wood = b.upgradeCost.wood;
+    if (b.upgradeCost.iron > 0) costMap.iron = b.upgradeCost.iron;
+
+    const spendRes = this.resources.spend(costMap, `town_upgrade_${buildingId}`, true);
+    if (!spendRes.ok) {
+      return {
+        ok: false,
+        message: `资源不足（需 铜钱${b.upgradeCost.coin}${b.upgradeCost.wood ? ` 木材${b.upgradeCost.wood}` : ''}${b.upgradeCost.iron ? ` 玄铁${b.upgradeCost.iron}` : ''}）`,
+      };
+    }
+
+    const town = this.ensureTownSave(nowMs);
+    town.queues.push({
+      buildingId,
+      targetLevel: b.level + 1,
+      startAtMs: nowMs,
+      endAtMs: nowMs + b.upgradeDurationSec * 1000,
+    });
+    this.persist(true);
+    return { ok: true, message: `【${b.name}】开始扩建至 Lv.${b.level + 1}！` };
+  }
+
+  /** 加速建造队列（free: ≤10s免费秒完 / token: 加速令-5分 / ad: 广告-15分 / gem: 元宝秒完） */
+  speedUpTownQueue(
+    buildingId: TownBuildingId,
+    mode: 'free' | 'token' | 'ad' | 'gem',
+    nowMs: number = TimeService.now(),
+  ): { ok: boolean; message: string; finished?: boolean } {
+    const town = this.ensureTownSave(nowMs);
+    settleFinishedTownQueues(town, nowMs);
+    const q = town.queues.find((x) => x.buildingId === buildingId);
+    if (!q) {
+      return { ok: false, message: '该建筑未在建造队列中' };
+    }
+    const remainSec = Math.max(0, Math.ceil((q.endAtMs - nowMs) / 1000));
+    const cfg = TOWN_BUILDING_MAP[buildingId];
+
+    if (mode === 'free') {
+      if (remainSec > TOWN_FREE_FINISH_SEC) {
+        return { ok: false, message: `剩余 ${remainSec} 秒，需 ≤${TOWN_FREE_FINISH_SEC} 秒才可免费完成` };
+      }
+      q.endAtMs = nowMs;
+    } else if (mode === 'token') {
+      if (!this.resources.spend({ speed_token: 1 }, 'town_speedup_token', true).ok) {
+        return { ok: false, message: '加速令不足' };
+      }
+      q.endAtMs = Math.max(nowMs, q.endAtMs - TOWN_SPEED_TOKEN_SEC * 1000);
+    } else if (mode === 'ad') {
+      const daily = this.ensureDailyData();
+      const used = daily.adCounts.town_speedup ?? 0;
+      if (used >= TOWN_AD_DAILY_LIMIT) {
+        return { ok: false, message: `今日广告加速次数已用完 (${TOWN_AD_DAILY_LIMIT}/${TOWN_AD_DAILY_LIMIT})` };
+      }
+      daily.adCounts.town_speedup = used + 1;
+      q.endAtMs = Math.max(nowMs, q.endAtMs - TOWN_AD_SPEEDUP_SEC * 1000);
+    } else if (mode === 'gem') {
+      const gemCost = getTownInstantGemCost(remainSec);
+      if (gemCost > 0 && !this.resources.spend({ gem: gemCost }, 'town_speedup_gem', true).ok) {
+        return { ok: false, message: `元宝不足（需要 ${gemCost}）` };
+      }
+      q.endAtMs = nowMs;
+    }
+
+    const finishedList = settleFinishedTownQueues(town, nowMs);
+    this.persist(true);
+    const isDone = finishedList.includes(buildingId);
+    return {
+      ok: true,
+      finished: isDone,
+      message: isDone ? `【${cfg?.name ?? buildingId}】已竣工升至 Lv.${q.targetLevel}！` : `【${cfg?.name ?? buildingId}】建造时间已缩减！`,
+    };
   }
 
   /** M3-3.1：领取单套典故永久收藏里程碑元宝奖励 */

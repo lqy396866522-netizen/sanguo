@@ -28,6 +28,7 @@ import { HeroTeamView } from './view/HeroTeamView';
 import { ModalQueue } from './view/ModalQueue';
 import { attachRedDot } from './view/RedDotView';
 import { createLabel, createNode, DESIGN_H, DESIGN_W, destroyChildren, drawBox, showToast } from './view/UIKit';
+import { TownView } from './view/TownView';
 import { WallView } from './view/WallView';
 
 const { ccclass } = _decorator;
@@ -47,8 +48,8 @@ export class GameApp extends Component {
 
   private activeTab: MainTab = 'hall';
   private activeView: { render?: () => void; destroy: () => void } | null = null;
-  private tabContainers: Partial<Record<'hall' | 'team' | 'gacha' | 'wall', Node>> = {};
-  private tabViews: Partial<Record<'hall' | 'team' | 'gacha' | 'wall', { render: () => void; destroy: () => void }>> = {};
+  private tabContainers: Partial<Record<MainTab, Node>> = {};
+  private tabViews: Partial<Record<MainTab, { render: () => void; destroy: () => void }>> = {};
   private lastSwitchAt = 0;
   private formationView: FormationView | null = null;
   private bagView: BagView | null = null;
@@ -438,14 +439,14 @@ export class GameApp extends Component {
   private switchTab(tab: MainTab): void {
     if (this.battleNode) return;
     const now = Date.now();
-    if (now - this.lastSwitchAt < 90 && this.tabViews[tab as 'hall' | 'team' | 'gacha' | 'wall']) return;
+    if (now - this.lastSwitchAt < 90 && this.tabViews[tab]) return;
     this.lastSwitchAt = now;
     RuntimeDiagnostics.recordTrail(`switchTab:${tab}`);
     const toast = (msg: string) => showToast(this.toastLayer, msg);
 
-    // 「城镇」将在 4.1 开放；「城墙」通关 1-2 后解锁独立页面
-    if (tab === 'town') {
-      toast('「城镇建设」将在下个版本开放，敬请期待！');
+    // 「城镇」通关 1-3 解锁；「城墙」通关 1-2 解锁
+    if (tab === 'town' && (this.store.data.maxClearedStage ?? 0) < 3) {
+      toast('通关主线 1-3 后解锁「主城城镇」系统');
       return;
     }
     if (tab === 'wall' && (this.store.data.maxClearedStage ?? 0) < 2) {
@@ -453,12 +454,12 @@ export class GameApp extends Component {
       return;
     }
 
-    const cacheKey = tab as 'hall' | 'team' | 'gacha' | 'wall';
+    const cacheKey = tab;
     this.activeTab = tab;
     this.renderNavBar();
 
     // 隐藏其他已缓存页签，仅显示目标页签（避免频繁销毁重建导致 WebGL 纹理/Graphics 抖动）
-    for (const key of ['hall', 'team', 'gacha', 'wall'] as const) {
+    for (const key of ['town', 'hall', 'team', 'gacha', 'wall'] as const) {
       const box = this.tabContainers[key];
       if (box && box.isValid) {
         box.active = key === cacheKey;
@@ -477,7 +478,15 @@ export class GameApp extends Component {
       const container = createNode(`TabPage_${cacheKey}`, DESIGN_W, DESIGN_H, this.pageLayer, 0, 0);
       this.tabContainers[cacheKey] = container;
 
-      if (tab === 'hall') {
+      if (tab === 'town') {
+        const tv = new TownView(container, this.store, {
+          onToast: toast,
+          onRouteGacha: () => this.switchTab('gacha'),
+          redDot: this.redDot,
+        });
+        this.tabViews.town = tv;
+        this.activeView = tv;
+      } else if (tab === 'hall') {
         const hv = new HallView(container, this.store, {
           modalLayer: this.modalLayer,
           modalQueue: this.modalQueue,
