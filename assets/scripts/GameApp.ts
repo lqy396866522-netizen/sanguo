@@ -14,6 +14,7 @@ import type { BagCategory } from './core/configs/ItemConfigs.ts';
 import { createP0RedDotSystem } from './core/RedDotRegistry.ts';
 import type { RedDotSystem } from './core/RedDotSystem.ts';
 import { type DiagnosticErrorEntry, RuntimeDiagnostics } from './core/RuntimeDiagnostics.ts';
+import { getCloudProvider } from './data/CloudService.ts';
 import { PlayerStore } from './data/PlayerStore.ts';
 import { ButtonFX } from './fx';
 import { ArtAssetManager } from './view/ArtAssetManager';
@@ -99,6 +100,8 @@ export class GameApp extends Component {
 
     this.bindAppLifecycle();
     this.bindDiagnostics();
+    // 启动后延迟同步云存档与榜单（失败静默，不阻塞进入游戏）
+    setTimeout(() => this.autoCloudSync(), 3000);
 
     this.renderNavBar();
     this.switchTab('hall');
@@ -133,10 +136,29 @@ export class GameApp extends Component {
     }
   }
 
+  /** 云存档同步 + 榜单上报（M4-4.10）：失败静默；冲突仅 Toast 提示，不强制弹窗 */
+  private autoCloudSync(): void {
+    const cloud = getCloudProvider();
+    if (!cloud || !cloud.isAvailable()) return;
+    void (async () => {
+      try {
+        const r = await this.store.syncCloud(cloud);
+        if (r.status === 'conflict') {
+          showToast(this.toastLayer, '云存档有冲突，请在【排行 → 云存档】处理');
+        }
+        await this.store.submitRankScores(cloud);
+      } catch {
+        // 弱网静默
+      }
+    })();
+  }
+
   private bindAppLifecycle(): void {
     this.unsubLifecycle = this.store.onLifecycle((evt) => {
       if (evt === 'time_rollback') {
         showToast(this.toastLayer, '检测到系统时间异常，本次离线收益暂不发放');
+      } else if (evt === 'app_hide') {
+        this.autoCloudSync();
       } else if (evt === 'storage_full') {
         showToast(this.toastLayer, '本地存储空间不足，请清理微信缓存');
       } else if (evt === 'app_show' && !this.battleNode && this.activeTab === 'hall' && this.activeView) {
@@ -654,6 +676,7 @@ export class GameApp extends Component {
     this.navBar.active = true;
     AudioManager.inst.playBgm('bgm_hall');
     this.switchTab('hall');
+    this.autoCloudSync();
   }
 }
 

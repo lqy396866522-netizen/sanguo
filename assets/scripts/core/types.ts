@@ -319,6 +319,95 @@ export interface MarketSaveData {
   slots: MarketSlotSave[];
 }
 
+// ==================== M4-4.10 云存档与排行榜 ====================
+
+export type RankBoardId = 'power' | 'stage';
+
+/** 本地保存的云同步元信息（不参与存档变更哈希） */
+export interface CloudMetaSaveData {
+  deviceId: string;
+  /** 最近一次成功同步时云端版本号 */
+  syncedRevision: number;
+  /** 最近一次成功同步时本地存档哈希 */
+  syncedHash: string;
+  lastSyncAt: number;
+  /** 上传失败待重试 */
+  pendingPush: boolean;
+  /** 各榜最近一次成功上报的分值与时间 */
+  lastSubmit: Partial<Record<RankBoardId, { score: number; at: number }>>;
+  /** 各榜已结算的周键 */
+  settledWeek: Partial<Record<RankBoardId, number>>;
+}
+
+/** 云存档摘要（冲突弹窗对比用） */
+export interface CloudSaveSummary {
+  power: number;
+  maxClearedStage: number;
+  name: string;
+  savedAt: number;
+}
+
+/** 云端存档信封 */
+export interface CloudSaveEnvelope {
+  uid: string;
+  /** 云端单调递增版本号（乐观锁） */
+  revision: number;
+  deviceId: string;
+  savedAt: number;
+  summary: CloudSaveSummary;
+  data: PlayerSaveData;
+}
+
+export type CloudPushResult =
+  | { ok: true; revision: number }
+  | { ok: false; reason: 'conflict'; remote: CloudSaveEnvelope }
+  | { ok: false; reason: 'unavailable' };
+
+/**
+ * 云存档提供者（真实实现：wx.cloud 云函数；测试：MockCloudProvider）。
+ * ⚠️ 真实云端必须以云端存档重算战力/关卡，不得信任客户端自报值。
+ */
+export interface ICloudSaveProvider {
+  isAvailable(): boolean;
+  pull(uid: string): Promise<CloudSaveEnvelope | null>;
+  /** expectedRevision 为本地已知云端版本；0 表示首次上传 */
+  push(uid: string, envelope: Omit<CloudSaveEnvelope, 'revision'>, expectedRevision: number): Promise<CloudPushResult>;
+}
+
+export interface RankEntry {
+  uid: string;
+  name: string;
+  score: number;
+  at: number;
+}
+
+export interface RankSubmitInput {
+  uid: string;
+  name: string;
+  score: number;
+  /** 北京时间周键（周一 0:00 起） */
+  weekKey: number;
+  at: number;
+}
+
+/** 排行榜提供者（好友榜由开放数据域另行接入，本期仅预留） */
+export interface IRankProvider {
+  isAvailable(): boolean;
+  submitScore(board: RankBoardId, input: RankSubmitInput): Promise<boolean>;
+  fetchTop(board: RankBoardId, weekKey: number, limit: number): Promise<RankEntry[]>;
+  /** 指定周内某玩家名次（1 起），未上榜返回 null */
+  fetchMy(board: RankBoardId, uid: string, weekKey: number): Promise<{ rank: number; score: number } | null>;
+}
+
+export type CloudSyncStatus = 'noop' | 'pushed' | 'pulled' | 'conflict' | 'offline' | 'error';
+
+export interface CloudSyncResult {
+  status: CloudSyncStatus;
+  message: string;
+  local?: CloudSaveSummary;
+  remote?: CloudSaveSummary;
+}
+
 export interface IdleSaveData {
   lastClaimAt: number;
   fastAdUsedToday: number;
@@ -413,6 +502,8 @@ export interface PlayerSaveData {
   mails?: MailSaveData;
   /** M4-4.6：集市商店当日货架 */
   market?: MarketSaveData;
+  /** M4-4.10：云存档同步与排行榜上报元信息 */
+  cloud?: CloudMetaSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;

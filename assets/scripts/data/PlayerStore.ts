@@ -37,6 +37,20 @@ import {
   sweepExpiredMails,
 } from '../core/meta/MailSystem.ts';
 import {
+  buildSaveSummary,
+  calcSaveHash,
+  cloneSaveForCloud,
+  decideSync,
+  ensureCloudMeta,
+} from '../core/meta/CloudSyncSystem.ts';
+import {
+  buildRankRewardMail,
+  getRankReward,
+  getRankWeekKey,
+  RANK_BOARDS,
+  shouldSubmitRank,
+} from '../core/meta/RankSystem.ts';
+import {
   buildMarketSummary,
   buyMarketSlot,
   refreshMarketShelf,
@@ -110,13 +124,18 @@ import { SeededRng } from '../core/SeededRng.ts';
 import { ResourceManager } from '../core/ResourceManager.ts';
 import { TimeService } from '../core/TimeService.ts';
 import type {
+  CloudSaveEnvelope,
+  CloudSaveSummary,
+  CloudSyncResult,
   CodexSummary,
   DailyTaskSummary,
   GachaPullItem,
   HeroMasterSummary,
   HeroMasterTrack,
   HeroSaveState,
+  ICloudSaveProvider,
   IMailProvider,
+  IRankProvider,
   LordSkillId,
   LordSkillSaveData,
   LoreBondId,
@@ -125,6 +144,7 @@ import type {
   MailSummary,
   MonsterId,
   PlayerSaveData,
+  RankBoardId,
   SigninSummary,
   SkillPointTarget,
   TeamBondSummary,
@@ -156,6 +176,8 @@ export class PlayerStore {
   public timeRollbackDetected = false;
   public readonly resources: ResourceManager;
   private lastPatrolEventId?: string;
+  /** 冲突态下缓存的云端存档，供「使用云端/本地」决议使用 */
+  private pendingCloudRemote: CloudSaveEnvelope | null = null;
 
   constructor(repo: IRepository = new LocalRepository()) {
     this.repo = repo;
@@ -2296,5 +2318,207 @@ export class PlayerStore {
     const res = refreshMarketShelf(this.state, this.resources, nowMs);
     if (res.ok) this.persist(true);
     return res;
+  }
+
+  // ==================== M4-4.10 云存档与排行榜 ====================
+
+  /** 本地存档摘要（战力 / 主线进度 / 昵称） */
+  getLocalCloudSummary(nowMs: number = TimeService.now()): CloudSaveSummary {
+    return buildSaveSummary(this.state, this.getTeamPower(), nowMs);
+  }
+
+  /** 两榜当前分值（战力榜、主线榜） */
+  getRankScores(): Record<RankBoardId, number> {
+    return {
+      power: Math.max(0, Math.floor(this.getTeamPower())),
+      stage: Math.max(0, Math.floor(this.state.maxClearedStage ?? 0)),
+    };
+  }
+
+  private buildCloudEnvelope(nowMs: number, deviceId: string): Omit<CloudSaveEnvelope, 'revision'> {
+    return {
+      uid: this.state.uid ?? 'local',
+      deviceId,
+      savedAt: nowMs,
+      summary: this.getLocalCloudSummary(nowMs),
+      data: cloneSaveForCloud(this.state),
+    };
+  }
+
+  private async pushCloud(
+    provider: ICloudSaveProvider,
+    expectedRevision: number,
+    nowMs: number,
+  ): Promise<CloudSyncResult> {
+    const meta = ensureCloudMeta(this.state, nowMs);
+    const hashAtPush = calcSaveHash(this.state);
+    const envelope = this.buildCloudEnvelope(nowMs, meta.deviceId);
+    try {
+      const r = await provider.push(envelope.uid, envelope, expectedRevision);
+      if (r.ok) {
+        meta.syncedRevision = r.revision;
+        meta.syncedHash = hashAtPush;
+        meta.lastSyncAt = nowMs;
+        meta.pendingPush = false;
+        this.pendingCloudRemote = null;
+        this.persist(true);
+        return { status: 'pushed', message: '已上传云端', local: envelope.summary };
+      }
+      if (r.reason === 'conflict') {
+        this.pendingCloudRemote = r.remote;
+        return {
+          status: 'conflict',
+          message: '云存档有冲突，请选择保留哪一份',
+          local: envelope.summary,
+          remote: r.remote.summary,
+        };
+      }
+      meta.pendingPush = true;
+      this.persist(false);
+      return { status: 'offline', message: '云服务暂不可用，已记录待同步', local: envelope.summary };
+    } catch {
+      meta.pendingPush = true;
+      this.persist(false);
+      return { status: 'offline', message: '网络异常，已记录待同步', local: envelope.summary };
+    }
+  }
+
+  /** 用云端存档替换本地存档并立即落盘（覆盖前调用方必须已完成确认） */
+  private applyCloudSave(remote: CloudSaveEnvelope, nowMs: number): void {
+    const oldMeta = ensureCloudMeta(this.state, nowMs);
+    const lastActive = this.state.lastActiveAt ?? 0;
+    const { save } = migrateSave(JSON.parse(JSON.stringify(remote.data)), nowMs);
+    save.cloud = {
+      ...oldMeta,
+      syncedRevision: remote.revision,
+      syncedHash: '',
+      lastSyncAt: nowMs,
+      pendingPush: false,
+    };
+    // 保留较新的活跃时间，防止覆盖后误触发时间回退保护
+    save.lastActiveAt = Math.max(lastActive, save.lastActiveAt ?? 0);
+    this.state = save;
+    this.persist(true);
+    this.state.cloud!.syncedHash = calcSaveHash(this.state);
+    this.pendingCloudRemote = null;
+    this.persist(true);
+  }
+
+  /**
+   * 云存档同步（失败不影响游戏）。冲突时不覆盖任何一方，返回双方摘要等待玩家决议。
+   */
+  async syncCloud(provider: ICloudSaveProvider, nowMs: number = TimeService.now()): Promise<CloudSyncResult> {
+    if (!provider.isAvailable()) {
+      return { status: 'offline', message: '云服务暂未开放' };
+    }
+    const meta = ensureCloudMeta(this.state, nowMs);
+    const uid = this.state.uid ?? 'local';
+    let remote: CloudSaveEnvelope | null;
+    try {
+      remote = await provider.pull(uid);
+    } catch {
+      return { status: 'offline', message: '网络异常，已记录待同步' };
+    }
+
+    const decision = decideSync(this.state, remote, calcSaveHash(this.state));
+    switch (decision) {
+      case 'noop':
+        meta.lastSyncAt = nowMs;
+        return { status: 'noop', message: '已是最新', local: this.getLocalCloudSummary(nowMs) };
+      case 'pull':
+        this.applyCloudSave(remote!, nowMs);
+        return { status: 'pulled', message: '已从云端恢复', local: this.getLocalCloudSummary(nowMs) };
+      case 'push':
+        return this.pushCloud(provider, remote?.revision ?? 0, nowMs);
+      default:
+        this.pendingCloudRemote = remote;
+        return {
+          status: 'conflict',
+          message: '云存档有冲突，请选择保留哪一份',
+          local: this.getLocalCloudSummary(nowMs),
+          remote: remote?.summary,
+        };
+    }
+  }
+
+  /** 冲突决议：'local' 用本地覆盖云端；'cloud' 用云端覆盖本地 */
+  async resolveCloudConflict(
+    provider: ICloudSaveProvider,
+    choice: 'local' | 'cloud',
+    nowMs: number = TimeService.now(),
+  ): Promise<CloudSyncResult> {
+    if (!provider.isAvailable()) return { status: 'offline', message: '云服务暂未开放' };
+    let remote = this.pendingCloudRemote;
+    if (!remote) {
+      try {
+        remote = await provider.pull(this.state.uid ?? 'local');
+      } catch {
+        return { status: 'offline', message: '网络异常，请稍后重试' };
+      }
+    }
+    if (!remote) {
+      return this.pushCloud(provider, 0, nowMs);
+    }
+    if (choice === 'cloud') {
+      this.applyCloudSave(remote, nowMs);
+      return { status: 'pulled', message: '已使用云端存档覆盖本地', local: this.getLocalCloudSummary(nowMs) };
+    }
+    return this.pushCloud(provider, remote.revision, nowMs);
+  }
+
+  /** 上报两榜分值（节流 + 合法性校验），返回本次实际上报的榜单 */
+  async submitRankScores(
+    provider: IRankProvider,
+    nowMs: number = TimeService.now(),
+    force = false,
+  ): Promise<RankBoardId[]> {
+    if (!provider.isAvailable()) return [];
+    const meta = ensureCloudMeta(this.state, nowMs);
+    const uid = this.state.uid ?? 'local';
+    const name = this.state.profile?.name ?? '无名主公';
+    const weekKey = getRankWeekKey(nowMs);
+    const scores = this.getRankScores();
+    const submitted: RankBoardId[] = [];
+    for (const board of RANK_BOARDS) {
+      const score = scores[board];
+      if (!shouldSubmitRank(meta, board, score, nowMs, force)) continue;
+      try {
+        const ok = await provider.submitScore(board, { uid, name, score, weekKey, at: nowMs });
+        if (ok) {
+          meta.lastSubmit[board] = { score, at: nowMs };
+          submitted.push(board);
+        }
+      } catch {
+        // 弱网：静默跳过，下次重试
+      }
+    }
+    if (submitted.length > 0) this.persist(false);
+    return submitted;
+  }
+
+  /** 结算上一周两榜奖励（邮件幂等发放），返回本次新发放的邮件数 */
+  async settleLastWeekRank(provider: IRankProvider, nowMs: number = TimeService.now()): Promise<number> {
+    if (!provider.isAvailable()) return 0;
+    const meta = ensureCloudMeta(this.state, nowMs);
+    const uid = this.state.uid ?? 'local';
+    const lastWeek = getRankWeekKey(nowMs) - 1;
+    let sent = 0;
+    for (const board of RANK_BOARDS) {
+      if ((meta.settledWeek[board] ?? 0) >= lastWeek) continue;
+      let my: { rank: number; score: number } | null;
+      try {
+        my = await provider.fetchMy(board, uid, lastWeek);
+      } catch {
+        continue; // 查询失败不标记已结算，下次重试
+      }
+      meta.settledWeek[board] = lastWeek;
+      const reward = my ? getRankReward(my.rank) : null;
+      if (my && reward) {
+        const mail = buildRankRewardMail(board, lastWeek, uid, my.rank, reward, nowMs);
+        if (deliverMailToSave(this.state, this.resources, mail, nowMs)) sent += 1;
+      }
+    }
+    this.persist(true);
+    return sent;
   }
 }

@@ -4,6 +4,7 @@ import type { RouteTarget } from '../core/configs/ResourceSourceConfigs.ts';
 import { getChapterThemeIndex, getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { calcIdleRewards } from '../core/meta/GrowthSystem.ts';
 import { ENABLE_GM_DEBUG_PANEL } from '../core/meta/DebugHelper.ts';
+import { getCloudProvider } from '../data/CloudService.ts';
 import { marketHasRedDot } from '../core/meta/MarketSystem.ts';
 import {
   getChapterProgress,
@@ -22,6 +23,7 @@ import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } fr
 import { showIdleRewardPopup } from './IdleRewardPopup';
 import { MailPopup } from './MailPopup';
 import { MarketPopup } from './MarketPopup';
+import { RankPopup } from './RankPopup';
 import type { ModalQueue } from './ModalQueue';
 import { SigninPopup } from './SigninPopup';
 import {
@@ -653,7 +655,23 @@ export class HallView {
           });
         },
       },
-      { label: '排行', shortTag: '榜', iconKey: 'func_rank', accentHex: '#C084FC', dot: false, onClick: () => comingSoon('排行') },
+      {
+        label: '排行',
+        shortTag: '榜',
+        iconKey: 'func_rank',
+        accentHex: '#C084FC',
+        dot: false,
+        onClick: () => {
+          new RankPopup(this.cb.modalLayer, {
+            store: this.store,
+            provider: getCloudProvider(),
+            modalQueue: this.cb.modalQueue,
+            modalLayer: this.cb.modalLayer,
+            onToast: this.cb.onToast,
+            onChanged: () => this.render(),
+          });
+        },
+      },
     ];
     rightFuncs.forEach((f, i) => {
       createActivityButton(this.root, 308, 340 - i * 86, {
