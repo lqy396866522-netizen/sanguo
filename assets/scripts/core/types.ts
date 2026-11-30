@@ -373,6 +373,8 @@ export interface PlayerSaveData {
   loreCollectionClaimed?: Record<string, number>;
   /** M3-3.2：图鉴领取记录 */
   codex?: CodexSaveData;
+  /** M3-3.3：门客大师三线已领取最高阶数 */
+  heroMasterClaimed?: HeroMasterClaimMap;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
@@ -553,6 +555,46 @@ export interface CodexSummary {
   maxReachChapter: number;
   claimableEnemies: MonsterId[];
   totalClaimableCount: number;
+}
+
+export type HeroMasterTrack = 'level' | 'stars' | 'tier';
+
+export type HeroMasterClaimMap = Record<HeroMasterTrack, number>;
+
+export interface HeroMasterTierConfig {
+  track: HeroMasterTrack;
+  stage: number;
+  threshold: number;
+  atkPct: number;
+  critRate: number;
+  critDmg: number;
+  wallHpPct: number;
+  rewards: Record<string, number>;
+  rewardDesc: string;
+}
+
+export interface HeroMasterTrackStatus {
+  track: HeroMasterTrack;
+  label: string;
+  currentValue: number;
+  achievedStage: number;
+  claimedStage: number;
+  maxStage: number;
+  nextThreshold: number | null;
+  claimableStages: number[];
+  atkPct: number;
+  critRate: number;
+  critDmg: number;
+  wallHpPct: number;
+}
+
+export interface HeroMasterSummary {
+  tracks: Record<HeroMasterTrack, HeroMasterTrackStatus>;
+  totalAtkPct: number;
+  totalCritRate: number;
+  totalCritDmg: number;
+  totalWallHpPct: number;
+  totalClaimableStages: number;
 }
 
 export interface GachaPullItem {

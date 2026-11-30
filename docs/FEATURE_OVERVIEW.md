@@ -88,7 +88,7 @@
 |---|---|---|---|---|
 | 3.1 | 典故羁绊 + 收藏加成 | 6 套典故羁绊（大闹天宫/封神三杰/西游妖魔/战神三杰/巾帼风华/智囊团）+ 永久收藏加成（[18_lore_bonds_and_collection.md](file:///e:/sanguo/sanguo/docs/features/18_lore_bonds_and_collection.md)） | 🟢 已验收推送 | 06 |
 | 3.2 | 英雄与敌人图鉴 | 首次获得领奖、4/8/12/16 收集里程碑、阵营收集加成、塔防刚需「敌人弱点图鉴」（[19_codex_hero_and_enemy.md](file:///e:/sanguo/sanguo/docs/features/19_codex_hero_and_enemy.md)） | 🟢 已验收推送 | 04, 09 |
-| 3.3 | 门客大师（三线） | 总等级 / 总星级 / 总进阶三条永久属性与里程碑奖励 | 🆕 未开发 | 04, 05 |
+| 3.3 | 门客大师（三线） | 总等级 / 总星级 / 总进阶三条永久属性与里程碑奖励（[20_hero_master.md](file:///e:/sanguo/sanguo/docs/features/20_hero_master.md)） | 🟢 已验收推送 | 04, 05 |
 | 3.4 | 城墙升级与爵位 | 城墙血量公式对齐（基础+英雄守护+爵位加成）、9 阶爵位晋升与每日俸禄、独立 `WallView` 缓存页签（[16_wall_and_nobility.md](file:///h:/sanguo_tafang/docs/features/16_wall_and_nobility.md)） | 🟢 已验收推送 | 02, 08 |
 | 3.5 | 主公技与军令系统 | 5 个主公技（擂鼓/集火强化/坚壁/天雷/招魂幡）、战斗内军令条与 3 技能槽 | 🆕 未开发 | 13, 3.4 |
 

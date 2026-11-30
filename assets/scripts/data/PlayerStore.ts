@@ -2,9 +2,11 @@ import { AD_DAILY_LIMITS, type AdSceneKey } from '../core/AdService.ts';
 import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { HERO_CODEX_FIRST_GEM, HERO_CODEX_MILESTONES } from '../core/configs/CodexConfigs.ts';
+import { HERO_MASTER_CONFIGS } from '../core/configs/HeroMasterConfigs.ts';
 import { LORE_BOND_CONFIGS, LORE_BOND_MAP } from '../core/configs/LoreBondConfigs.ts';
 import { MONSTER_TEMPLATES } from '../core/configs/MonsterConfigs.ts';
 import { evaluateCodexSummary } from '../core/meta/CodexSystem.ts';
+import { evaluateHeroMaster } from '../core/meta/HeroMasterSystem.ts';
 import { getNextNobilityConfig, getNobilityConfig } from '../core/configs/NobilityConfigs.ts';
 import { getStageConfig, STAGE_CONFIGS } from '../core/configs/StageConfigs.ts';
 import { evaluateLoreBonds, evaluateTeamBonds } from '../core/meta/BondSystem.ts';
@@ -69,6 +71,8 @@ import { TimeService } from '../core/TimeService.ts';
 import type {
   CodexSummary,
   GachaPullItem,
+  HeroMasterSummary,
+  HeroMasterTrack,
   HeroSaveState,
   LoreBondId,
   LoreBondSummary,
@@ -338,9 +342,20 @@ export class PlayerStore {
     return evaluateCodexSummary(this.state);
   }
 
+  getHeroMasterSummary(): HeroMasterSummary {
+    return evaluateHeroMaster(this.state);
+  }
+
   getTeamPower(): number {
     const codex = this.getCodexSummary();
-    return calcTeamPower(this.state, this.getTeamBonds(), this.getLoreBondSummary(), codex.factionAtkPct, codex.factionWallHpPct);
+    const master = this.getHeroMasterSummary();
+    return calcTeamPower(
+      this.state,
+      this.getTeamBonds(),
+      this.getLoreBondSummary(),
+      codex.factionAtkPct + master.totalAtkPct,
+      codex.factionWallHpPct + master.totalWallHpPct,
+    );
   }
 
   getTeamHeroSaves(): HeroSaveState[] {
@@ -364,11 +379,12 @@ export class PlayerStore {
   getWallStats() {
     const lore = this.getLoreBondSummary();
     const codex = this.getCodexSummary();
+    const master = this.getHeroMasterSummary();
     return calcTotalWallBattleStats(
       this.state.wallLevel,
       this.getNobilityLevel(),
       this.getTeamHeroSaves(),
-      lore.collectionWallHpPct + codex.factionWallHpPct,
+      lore.collectionWallHpPct + codex.factionWallHpPct + master.totalWallHpPct,
     );
   }
 
@@ -477,6 +493,68 @@ export class PlayerStore {
       message: `一键领取图鉴奖励成功！获得元宝 ×${added.gem ?? 0}${added.recruit_token ? ` · 招贤令 ×${added.recruit_token}` : ''}`,
       totalGem: added.gem ?? 0,
       totalCoin: added.coin ?? 0,
+    };
+  }
+
+  /** M3-3.3：领取单条门客大师线所有已达标未领里程碑 */
+  claimHeroMasterTrack(track: HeroMasterTrack): { ok: boolean; message: string; rewards?: Record<string, number> } {
+    const summary = this.getHeroMasterSummary();
+    const ts = summary.tracks[track];
+    if (!ts || ts.claimableStages.length === 0) {
+      return { ok: false, message: '该路线暂无可领取的里程碑奖励' };
+    }
+    if (!this.state.heroMasterClaimed) {
+      this.state.heroMasterClaimed = { level: 0, stars: 0, tier: 0 };
+    }
+    const added: Record<string, number> = {};
+    for (const st of ts.claimableStages) {
+      const cfg = HERO_MASTER_CONFIGS[track].find((c) => c.stage === st);
+      if (cfg) {
+        for (const [k, v] of Object.entries(cfg.rewards)) {
+          if (v > 0) added[k] = (added[k] ?? 0) + v;
+        }
+      }
+    }
+    this.state.heroMasterClaimed[track] = ts.achievedStage;
+    this.resources.add(added, `hero_master_${track}`, true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `【${ts.label}】已领至第 ${ts.achievedStage} 阶！元宝 +${added.gem ?? 0}`,
+      rewards: added,
+    };
+  }
+
+  /** M3-3.3：一键领取三线全部已达标门客大师奖励 */
+  claimAllHeroMasterRewards(): { ok: boolean; message: string; totalGem: number } {
+    const summary = this.getHeroMasterSummary();
+    if (summary.totalClaimableStages <= 0) {
+      return { ok: false, message: '暂无可领取的门客大师奖励', totalGem: 0 };
+    }
+    if (!this.state.heroMasterClaimed) {
+      this.state.heroMasterClaimed = { level: 0, stars: 0, tier: 0 };
+    }
+    const added: Record<string, number> = {};
+    for (const track of ['level', 'stars', 'tier'] as HeroMasterTrack[]) {
+      const ts = summary.tracks[track];
+      for (const st of ts.claimableStages) {
+        const cfg = HERO_MASTER_CONFIGS[track].find((c) => c.stage === st);
+        if (cfg) {
+          for (const [k, v] of Object.entries(cfg.rewards)) {
+            if (v > 0) added[k] = (added[k] ?? 0) + v;
+          }
+        }
+      }
+      if (ts.achievedStage > ts.claimedStage) {
+        this.state.heroMasterClaimed[track] = ts.achievedStage;
+      }
+    }
+    this.resources.add(added, 'hero_master_claim_all', true);
+    this.persist(true);
+    return {
+      ok: true,
+      message: `一键领取门客大师奖励成功！元宝 +${added.gem ?? 0}`,
+      totalGem: added.gem ?? 0,
     };
   }
 

@@ -21,6 +21,7 @@ import { BatchStarPopup } from './BatchStarPopup';
 import { CodexPopup } from './CodexPopup';
 import { GuideTargetRegistry } from './GuideOverlay';
 import { HeroDetailView } from './HeroDetailView';
+import { HeroMasterPopup } from './HeroMasterPopup';
 import { LoreBondPopup } from './LoreBondPopup';
 import type { ModalQueue } from './ModalQueue';
 import {
@@ -306,7 +307,13 @@ export class HeroTeamView {
         label: '门客大师',
         short: '师',
         color: '#FACC15',
-        onClick: () => this.deps.onToast('门客大师（总等级/总星级/总进阶）将在 P1 阶段开放'),
+        onClick: () => {
+          new HeroMasterPopup(this.root.parent ?? this.root, {
+            store: this.store,
+            onToast: this.deps.onToast,
+            onChanged: () => this.render(),
+          });
+        },
       },
     ];
 
@@ -327,6 +334,10 @@ export class HeroTeamView {
         void ArtAssetManager.inst.applyToNode(dot, 'resources', 'art/icons/icon_red_dot');
       }
       if (t.key === 'tool_codex' && this.store.getCodexSummary().totalClaimableCount > 0) {
+        const dot = createNode('RedDot', 18, 18, btn, 32, 26);
+        void ArtAssetManager.inst.applyToNode(dot, 'resources', 'art/icons/icon_red_dot');
+      }
+      if (t.key === 'tool_master' && this.store.getHeroMasterSummary().totalClaimableStages > 0) {
         const dot = createNode('RedDot', 18, 18, btn, 32, 26);
         void ArtAssetManager.inst.applyToNode(dot, 'resources', 'art/icons/icon_red_dot');
       }

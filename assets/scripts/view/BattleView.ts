@@ -208,12 +208,14 @@ export class BattleView extends Component {
     this.speedMult = store.setBattleSpeed(store.data.settings?.speed ?? 1);
     this.autoPerk = Boolean(store.data.settings?.autoPerk);
     const autoUltInit = store.data.settings?.autoUlt ?? store.data.settings?.autoBattle ?? true;
+    const master = store.getHeroMasterSummary();
     this.world = new BattleWorld({
       stageId,
       teamSaves: store.getTeamHeroSaves(),
       bonds: store.getTeamBonds(),
       loreBonds: store.getLoreBondSummary(),
       codexAtkPct: store.getCodexSummary().factionAtkPct,
+      masterBonus: { atkPct: master.totalAtkPct, critRate: master.totalCritRate, critDmg: master.totalCritDmg },
       wallMaxHp: wall.maxHp,
       wallDamageReduce: wall.damageReduce,
       heroAtkCalculator: calcHeroAtk,

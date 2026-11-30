@@ -65,6 +65,7 @@ export interface BattleInitInput {
   bonds: TeamBondSummary;
   loreBonds?: LoreBondSummary;
   codexAtkPct?: number;
+  masterBonus?: { atkPct: number; critRate: number; critDmg: number };
   wallMaxHp: number;
   wallDamageReduce: number;
   heroAtkCalculator: (save: HeroSaveState) => number;
@@ -118,6 +119,7 @@ export class BattleWorld {
   readonly weather: WeatherConfig;
   readonly bonds: TeamBondSummary;
   readonly loreBonds?: LoreBondSummary;
+  readonly masterBonus?: { atkPct: number; critRate: number; critDmg: number };
   readonly rng: SeededRng;
   private loreUltHealCd = 0;
 
@@ -220,6 +222,7 @@ export class BattleWorld {
     this.weather = getWeatherConfig(input.weatherOverride ?? this.stage.weatherId);
     this.bonds = input.bonds;
     this.loreBonds = input.loreBonds;
+    this.masterBonus = input.masterBonus;
     this.rng = new SeededRng(input.seed ?? Date.now());
     this.autoUlt = input.autoUlt ?? true;
     this.allowAdPerkActions = input.allowAdPerkActions ?? true;
@@ -241,7 +244,11 @@ export class BattleWorld {
       if (!cfg) return;
       uniqueFactions.add(cfg.faction);
       if (cfg.id === 'wuzetian') hasWuzetian = true;
-      const loreAtkMult = 1 + (this.loreBonds?.collectionAtkPct ?? 0) + Math.max(0, input.codexAtkPct ?? 0);
+      const loreAtkMult =
+        1 +
+        (this.loreBonds?.collectionAtkPct ?? 0) +
+        Math.max(0, input.codexAtkPct ?? 0) +
+        Math.max(0, input.masterBonus?.atkPct ?? 0);
       const baseAtk = Math.round(input.heroAtkCalculator(save) * loreAtkMult);
       this.heroes.push({
         slotIndex: idx,
@@ -2223,8 +2230,8 @@ export class BattleWorld {
     for (const h of this.heroes) {
       const id = h.config.id;
       const fac = h.config.faction;
-      let extraCrit = this.bonds.generalCritRate + genCritRate + (this.loreBonds?.critRate ?? 0);
-      let extraCritDmg = this.bonds.generalCritDmg + genCritDmg + (this.loreBonds?.critDmg ?? 0);
+      let extraCrit = this.bonds.generalCritRate + genCritRate + (this.loreBonds?.critRate ?? 0) + (this.masterBonus?.critRate ?? 0);
+      let extraCritDmg = this.bonds.generalCritDmg + genCritDmg + (this.loreBonds?.critDmg ?? 0) + (this.masterBonus?.critDmg ?? 0);
       if (fac === 'general' && bondGeneralLv > 0) {
         extraCritDmg += bondGeneralLv * 0.2;
       }

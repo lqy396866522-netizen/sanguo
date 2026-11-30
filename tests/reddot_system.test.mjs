@@ -83,6 +83,7 @@ test('M0-03 T-03: 防板凳红点疲劳（仅上阵 5 人可升级才亮 tab.her
     // 塞入一个未上阵的 Lv.1 板凳英雄（只需要很少铜钱粮草就能升 Lv.2）
     store.data.heroes['guanyu'] = { id: 'guanyu', level: 1, tier: 0, stars: 1, shards: 0, isNew: false };
     store.claimAllCodexRewards();
+    store.claimAllHeroMasterRewards();
     // 给刚好够 Lv.1 板凳升级、但不够 Lv.9 上阵主力升级的资源
     store.resources.add({ coin: 150, food: 25 }, 'test_bench');
 
