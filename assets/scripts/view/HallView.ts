@@ -550,6 +550,7 @@ export class HallView {
 
     // 5. 左侧活动列 + 可折叠切换箭头
     const comingSoon = (name: string) => this.cb.onToast(`「${name}」即将开放，敬请期待！`);
+    const shopSummary = this.store.getShopSummary();
     const collapsed = Boolean(data.settings?.collapseLeftEvents);
     if (!collapsed) {
       const leftActs = [
@@ -627,7 +628,6 @@ export class HallView {
     const signinHasDot = this.store.getSigninSummary().totalClaimable > 0;
     const mailHasDot = this.store.getMailSummary().redDotCount > 0;
     const marketHasDot = marketHasRedDot(this.store.data);
-    const shopSummary = this.store.getShopSummary();
     const rightFuncs = [
       {
         label: '日常',
