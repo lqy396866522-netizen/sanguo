@@ -11,7 +11,8 @@ export type AdSceneKey =
   | 'daily_share'
   | 'idle_fast'
   | 'perk_refresh'
-  | 'perk_take_all';
+  | 'perk_take_all'
+  | 'shop_ad_gem';
 
 export const AD_DAILY_LIMITS: Record<AdSceneKey, number> = {
   battle_revive: 999, // 复活按每局限 1 次控制，不设每日硬上限
@@ -20,6 +21,7 @@ export const AD_DAILY_LIMITS: Record<AdSceneKey, number> = {
   idle_fast: 3,
   perk_refresh: 999,  // 词条刷新按每局限 2 次广告控制
   perk_take_all: 999, // 词条全都要按每局限 1 次控制
+  shop_ad_gem: 3, // M4-4.7 商城看广告领元宝
 };
 
 export interface AdResult {

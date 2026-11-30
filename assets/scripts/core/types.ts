@@ -319,6 +319,69 @@ export interface MarketSaveData {
   slots: MarketSlotSave[];
 }
 
+// ==================== M4-4.7 商城、首充、月卡与 VIP ====================
+
+export type ShopOrderStatus = 'CREATED' | 'PAID' | 'DELIVERED' | 'CLOSED';
+
+export interface ShopOrderRecord {
+  orderId: string;
+  productId: string;
+  priceFen: number;
+  status: ShopOrderStatus;
+  createdAt: number;
+}
+
+export interface TriggerGiftState {
+  /** 触发该礼包的关卡 */
+  stageId: number;
+  expireAt: number;
+  bought: boolean;
+}
+
+export interface ShopSaveData {
+  /** 当日计数所属的北京时间日期键 */
+  dayKey: number;
+  /** 累计真实支付金额（分），决定 VIP 等级 */
+  totalPaidFen: number;
+  /** 已享受过「首次购买赠送」的元宝档 */
+  firstBought: string[];
+  /** 最近订单（最多 50） */
+  orders: ShopOrderRecord[];
+  /** 已发货订单 ID（最近 200，幂等去重） */
+  deliveredOrderIds: string[];
+  monthCard: { expireDayKey: number; lastClaimDayKey: number };
+  vipDailyClaimedDayKey: number;
+  /** 当日是否已有真实支付（用于每日首充奖励） */
+  paidDayKey: number;
+  firstChargeClaimedDayKey: number;
+  /** 当日已看广告领元宝次数 */
+  adGemUsed: number;
+  /** 当日兑换次数 */
+  exchangeBought: Record<string, number>;
+  /** 各关卡当前连败次数 */
+  stageFails: Record<string, number>;
+  /** 当日已触发过礼包的关卡 */
+  triggeredStagesToday: string[];
+  triggerGifts: Record<string, TriggerGiftState>;
+}
+
+export type PayResult =
+  | { status: 'paid'; transactionId: string }
+  | { status: 'cancelled' }
+  | { status: 'failed'; message: string };
+
+/**
+ * 支付提供者（本期仅 MockPaymentProvider；真实实现 = 云函数 `pay` + 虚拟支付 2.0，需企业/个体户主体与版号）。
+ * ⚠️ 真实上线时价格必须以服务端商品表为准，客户端传入的 priceFen 仅用于展示与本地校验。
+ */
+export interface IPaymentProvider {
+  isAvailable(): boolean;
+  createOrder(productId: string, priceFen: number): Promise<{ ok: true; orderId: string } | { ok: false; message: string }>;
+  pay(orderId: string): Promise<PayResult>;
+  /** 服务端确认已支付的订单（用于掉单补发） */
+  listPaidOrders(): Promise<Array<{ orderId: string; productId: string; priceFen: number }>>;
+}
+
 // ==================== M4-4.3 兵营与守城兵 ====================
 
 export type TroopId = 'shield' | 'archer' | 'heavy';
@@ -552,6 +615,8 @@ export interface PlayerSaveData {
   research?: ResearchSaveData;
   /** M4-4.3：守城兵营库存与携带方案 */
   barracks?: BarracksSaveData;
+  /** M4-4.7：商城、订单、月卡、VIP 与触发礼包 */
+  shop?: ShopSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;

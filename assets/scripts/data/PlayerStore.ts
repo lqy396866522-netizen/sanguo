@@ -37,6 +37,25 @@ import {
   sweepExpiredMails,
 } from '../core/meta/MailSystem.ts';
 import {
+  buildShopSummary,
+  buyExchangeItem,
+  canClaimAdGem,
+  checkProductOrderable,
+  claimFirstChargeBonus,
+  claimMonthCardDaily,
+  claimVipDaily,
+  clearStageFails,
+  createOrderRecord,
+  deliverOrder,
+  grantAdGem,
+  recordStageDefeat,
+  setOrderStatus,
+  type ShopActionResult,
+  type ShopSummary,
+} from '../core/meta/ShopSystem.ts';
+import { PRODUCT_MAP } from '../core/configs/ShopConfigs.ts';
+import { showRewardedVideo } from '../core/AdService.ts';
+import {
   autoCarryBest,
   buildBarracksSummary,
   clearCarry,
@@ -167,6 +186,7 @@ import type {
   ResearchBattleBonus,
   ResearchId,
   TroopId,
+  IPaymentProvider,
   SigninSummary,
   SkillPointTarget,
   TeamBondSummary,
@@ -200,6 +220,8 @@ export class PlayerStore {
   private lastPatrolEventId?: string;
   /** 冲突态下缓存的云端存档，供「使用云端/本地」决议使用 */
   private pendingCloudRemote: CloudSaveEnvelope | null = null;
+  /** M4-4.7：支付进行中标志，防止并发下单 */
+  private purchasing = false;
 
   constructor(repo: IRepository = new LocalRepository()) {
     this.repo = repo;
@@ -1668,6 +1690,9 @@ export class PlayerStore {
     const st = ensureStageSave(this.state);
     // M4-4.3：结算守城兵（胜利返还一半，失败全损；两种情况都清空 inBattle 防重复返还）
     settleTroopsAfterBattle(this.state, victory);
+    // M4-4.7：连败计数（通关清零；失败累计，达到阈值触发限时礼包）
+    if (victory) clearStageFails(this.state, stageId);
+    else recordStageDefeat(this.state, stageId);
     if (victory) {
       const firstClear = stageId > this.state.maxClearedStage;
       let gold = stage.rewardGold;
@@ -2602,5 +2627,113 @@ export class PlayerStore {
     const r = consumeForBattle(this.state);
     this.persist(true);
     return { shieldPct: r.shieldPct, troopCount: r.troopCount };
+  }
+
+  // ==================== M4-4.7 商城、首充、月卡与 VIP ====================
+
+  getShopSummary(nowMs: number = TimeService.now()): ShopSummary {
+    return buildShopSummary(this.state, nowMs);
+  }
+
+  /**
+   * 发起购买：校验 → 下单 → 支付 → 落盘 PAID → 幂等发货。
+   * 取消/失败不发货；异常时订单保留，由 reconcileOrders 补发。
+   */
+  async purchaseProduct(
+    provider: IPaymentProvider | null,
+    productId: string,
+    nowMs: number = TimeService.now(),
+  ): Promise<ShopActionResult> {
+    if (!provider || !provider.isAvailable()) return { ok: false, message: '支付暂未开放' };
+    const orderable = checkProductOrderable(this.state, productId, nowMs);
+    if (!orderable.ok) return orderable;
+    if (this.purchasing) return { ok: false, message: '支付处理中，请稍候' };
+    const product = PRODUCT_MAP[productId];
+
+    this.purchasing = true;
+    try {
+      const created = await provider.createOrder(productId, product.priceFen);
+      if (!created.ok) return { ok: false, message: created.message || '下单失败' };
+      createOrderRecord(this.state, created.orderId, productId, nowMs);
+      this.persist(true);
+
+      const pay = await provider.pay(created.orderId);
+      if (pay.status === 'cancelled') {
+        setOrderStatus(this.state, created.orderId, 'CLOSED');
+        this.persist(true);
+        return { ok: false, message: '支付已取消' };
+      }
+      if (pay.status === 'failed') {
+        // 失败回执不一定代表未扣款：订单保持 CREATED，掉单由 reconcileOrders 以服务端确认为准
+        this.persist(true);
+        return { ok: false, message: pay.message || '支付失败' };
+      }
+      setOrderStatus(this.state, created.orderId, 'PAID');
+      this.persist(true);
+      const res = deliverOrder(this.state, this.resources, created.orderId, nowMs);
+      this.persist(true);
+      return res;
+    } catch {
+      return { ok: false, message: '网络异常，如已扣款将自动补发' };
+    } finally {
+      this.purchasing = false;
+    }
+  }
+
+  /** 掉单补发：以 Provider（服务端）确认已支付的订单为准，补发本地未发货的；开关关闭时也照常执行 */
+  async reconcileOrders(provider: IPaymentProvider | null, nowMs: number = TimeService.now()): Promise<number> {
+    if (!provider || !provider.isAvailable()) return 0;
+    let paid: Array<{ orderId: string; productId: string; priceFen: number }>;
+    try {
+      paid = await provider.listPaidOrders();
+    } catch {
+      return 0;
+    }
+    let delivered = 0;
+    for (const p of paid) {
+      if (!PRODUCT_MAP[p.productId]) continue;
+      if (this.state.shop?.deliveredOrderIds?.includes(p.orderId)) continue;
+      createOrderRecord(this.state, p.orderId, p.productId, nowMs, 'PAID');
+      setOrderStatus(this.state, p.orderId, 'PAID');
+      const res = deliverOrder(this.state, this.resources, p.orderId, nowMs);
+      if (res.ok) delivered += 1;
+    }
+    if (delivered > 0) this.persist(true);
+    return delivered;
+  }
+
+  claimMonthCard(): ShopActionResult {
+    const res = claimMonthCardDaily(this.state, this.resources);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  claimVipDailyGift(): ShopActionResult {
+    const res = claimVipDaily(this.state, this.resources);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  claimFirstCharge(): ShopActionResult {
+    const res = claimFirstChargeBonus(this.state, this.resources);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  buyExchange(id: string): ShopActionResult {
+    const res = buyExchangeItem(this.state, this.resources, id);
+    if (res.ok) this.persist(true);
+    return res;
+  }
+
+  /** 看广告领元宝：先校验次数 → 展示广告 → 仅完整观看后扣次数发奖（失败/中途关闭不扣次数） */
+  async claimAdGem(nowMs: number = TimeService.now()): Promise<ShopActionResult> {
+    const pre = canClaimAdGem(this.state, nowMs);
+    if (!pre.ok) return pre;
+    const ad = await showRewardedVideo('shop_ad_gem');
+    if (!ad.completed) return { ok: false, message: ad.reason ?? '广告未播放完成，未消耗次数' };
+    const res = grantAdGem(this.state, this.resources, nowMs);
+    if (res.ok) this.persist(true);
+    return res;
   }
 }

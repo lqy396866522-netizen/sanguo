@@ -15,6 +15,7 @@ import { createP0RedDotSystem } from './core/RedDotRegistry.ts';
 import type { RedDotSystem } from './core/RedDotSystem.ts';
 import { type DiagnosticErrorEntry, RuntimeDiagnostics } from './core/RuntimeDiagnostics.ts';
 import { getCloudProvider } from './data/CloudService.ts';
+import { getPaymentProvider } from './data/PaymentService.ts';
 import { PlayerStore } from './data/PlayerStore.ts';
 import { ButtonFX } from './fx';
 import { ArtAssetManager } from './view/ArtAssetManager';
@@ -104,6 +105,12 @@ export class GameApp extends Component {
     this.bindDiagnostics();
     // 启动后延迟同步云存档与榜单（失败静默，不阻塞进入游戏）
     setTimeout(() => this.autoCloudSync(), 3000);
+    // M4-4.7 掉单补发：启动后延迟对账已支付未发货订单（失败静默；付费开关关闭也会补发）
+    setTimeout(() => {
+      void this.store.reconcileOrders(getPaymentProvider()).then((n) => {
+        if (n > 0 && this.toastLayer?.isValid) showToast(this.toastLayer, `已补发 ${n} 笔订单`);
+      });
+    }, 4000);
 
     this.renderNavBar();
     this.switchTab('hall');

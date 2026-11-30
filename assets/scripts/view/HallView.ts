@@ -5,6 +5,7 @@ import { getChapterThemeIndex, getStageConfig, STAGE_CONFIGS } from '../core/con
 import { calcIdleRewards } from '../core/meta/GrowthSystem.ts';
 import { ENABLE_GM_DEBUG_PANEL } from '../core/meta/DebugHelper.ts';
 import { getCloudProvider } from '../data/CloudService.ts';
+import { getPaymentProvider } from '../data/PaymentService.ts';
 import { marketHasRedDot } from '../core/meta/MarketSystem.ts';
 import {
   getChapterProgress,
@@ -23,6 +24,7 @@ import { showPlayerInfoPopup, showPowerBreakdownPopup, showStageDetailPopup } fr
 import { showIdleRewardPopup } from './IdleRewardPopup';
 import { MailPopup } from './MailPopup';
 import { MarketPopup } from './MarketPopup';
+import { ShopPopup, type ShopTab } from './ShopPopup';
 import { RankPopup } from './RankPopup';
 import type { ModalQueue } from './ModalQueue';
 import { SigninPopup } from './SigninPopup';
@@ -70,6 +72,18 @@ export class HallView {
     this.root = createNode('HallView', 750, 1214, parent, 0, 60);
     ArtAssetManager.inst.preloadHall();
     this.render();
+  }
+
+  /** 打开商城（M4-4.7）；付费开关关闭时自动只显示道具与 VIP */
+  private openShop(tab: ShopTab): void {
+    new ShopPopup(this.cb.modalLayer, {
+      store: this.store,
+      provider: getPaymentProvider(),
+      modalQueue: this.cb.modalQueue,
+      onToast: this.cb.onToast,
+      onChanged: () => this.render(),
+      initialTab: tab,
+    });
   }
 
   private handleChallenge(stageId: number): void {
@@ -539,11 +553,32 @@ export class HallView {
     const collapsed = Boolean(data.settings?.collapseLeftEvents);
     if (!collapsed) {
       const leftActs = [
-        { label: '商城', shortTag: '商', iconKey: 'act_shop', accentHex: '#F59E0B', shine: false, dot: false },
-        { label: '每日首充', shortTag: '充', iconKey: 'act_first_charge', accentHex: '#EF4444', shine: true, dot: true, floatAnim: true },
-        { label: '限时冲刺', shortTag: '冲', iconKey: 'act_rush', accentHex: '#F97316', badge: '5天11时', dot: true },
-        { label: '赛季活动', shortTag: '季', iconKey: 'act_season', accentHex: '#10B981', shine: true, dot: true },
-        { label: '观影宝藏', shortTag: '影', iconKey: 'act_ad_treasure', accentHex: '#38BDF8', dot: true },
+        {
+          label: '商城',
+          shortTag: '商',
+          iconKey: 'act_shop',
+          accentHex: '#F59E0B',
+          shine: false,
+          dot: shopSummary.redDot.any,
+          onClick: () => this.openShop('recommend'),
+        },
+        ...(shopSummary.payEnabled
+          ? [
+              {
+                label: '每日首充',
+                shortTag: '充',
+                iconKey: 'act_first_charge',
+                accentHex: '#EF4444',
+                shine: true,
+                dot: shopSummary.firstCharge.claimable,
+                floatAnim: true,
+                onClick: () => this.openShop('recommend'),
+              },
+            ]
+          : []),
+        { label: '限时冲刺', shortTag: '冲', iconKey: 'act_rush', accentHex: '#F97316', badge: '5天11时', dot: true, onClick: () => comingSoon('限时冲刺') },
+        { label: '赛季活动', shortTag: '季', iconKey: 'act_season', accentHex: '#10B981', shine: true, dot: true, onClick: () => comingSoon('赛季活动') },
+        { label: '观影宝藏', shortTag: '影', iconKey: 'act_ad_treasure', accentHex: '#38BDF8', dot: true, onClick: () => comingSoon('观影宝藏') },
       ];
       leftActs.forEach((a, i) => {
         createActivityButton(this.root, -306, 336 - i * 102, {
@@ -556,7 +591,7 @@ export class HallView {
           shine: a.shine,
           floatAnim: a.floatAnim,
           size: 78,
-          onClick: () => comingSoon(a.label),
+          onClick: a.onClick,
         });
       });
     }
@@ -592,6 +627,7 @@ export class HallView {
     const signinHasDot = this.store.getSigninSummary().totalClaimable > 0;
     const mailHasDot = this.store.getMailSummary().redDotCount > 0;
     const marketHasDot = marketHasRedDot(this.store.data);
+    const shopSummary = this.store.getShopSummary();
     const rightFuncs = [
       {
         label: '日常',
