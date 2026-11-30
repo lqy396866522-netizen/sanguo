@@ -20,6 +20,7 @@ import type { BattleEvent, CastVisualType, EnemyKind, StatusKind, TraitOffer } f
 import type { PlayerStore } from '../data/PlayerStore.ts';
 import {
   BreathMode,
+  ButtonFX,
   ConfettiLayer,
   ExpOrbLayer,
   FloatStyle,
