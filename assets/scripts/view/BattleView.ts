@@ -14,6 +14,7 @@ import {
   WALL_Y,
 } from '../core/battle/BattleWorld.ts';
 import { FACTION_META, HERO_MAP, ROLE_LABELS } from '../core/configs/HeroConfigs.ts';
+import { LEGACY_KIND_TO_MONSTER_ID, resolveChapterSlotMonsters } from '../core/configs/MonsterConfigs.ts';
 import { getChapterThemeIndex } from '../core/configs/StageConfigs.ts';
 import { calcHeroAtk } from '../core/meta/GrowthSystem.ts';
 import type { BattleEvent, CastVisualType, EnemyKind, StatusKind, TraitOffer } from '../core/types.ts';
@@ -235,8 +236,29 @@ export class BattleView extends Component {
   }
 
   private preloadEnemyAndStatusArt(): void {
-    const kinds: EnemyKind[] = ['grunt', 'runner', 'tank', 'ranged', 'elite', 'boss'];
-    for (const k of kinds) {
+    // 按当前关卡波次实际会出现的敌怪按需预加载，避免一次拉取全部 26 张怪图堵死浏览器连接池
+    const neededKinds = new Set<EnemyKind>(['grunt']);
+    const neededMonsters = new Set<string>();
+    const ch = this.world.stage.chapter;
+
+    for (const w of this.world.stage.waves) {
+      if (w.groups) {
+        for (const g of w.groups) {
+          neededKinds.add(g.kind);
+          if (g.monsterId) {
+            neededMonsters.add(g.monsterId);
+          } else if (g.slot) {
+            for (const mid of resolveChapterSlotMonsters(ch, g.slot)) neededMonsters.add(mid);
+          } else {
+            neededMonsters.add(LEGACY_KIND_TO_MONSTER_ID[g.kind]);
+          }
+        }
+      }
+      if (w.hasElite) neededKinds.add('elite');
+      if (w.hasBoss) neededKinds.add('boss');
+    }
+
+    for (const k of neededKinds) {
       const mPath = `enemies/${k}_move_4x2_8f`;
       void ArtAssetManager.inst.loadTexture('art_battle', mPath).then((tex) => {
         if (tex) this.enemyMoveFrames.set(k, sliceTextureFrames(`art_battle:${mPath}`, tex, parseSheetSpec(mPath)));
@@ -246,11 +268,10 @@ export class BattleView extends Component {
         if (tex) this.enemyAtkFrames.set(k, sliceTextureFrames(`art_battle:${aPath}`, tex, parseSheetSpec(aPath)));
       });
     }
-    const newMonsterIds = [
-      'M01', 'M02', 'M04', 'M05', 'M07', 'M08', 'M10',
-      'M11', 'M12', 'M13', 'M15', 'M16', 'M17', 'M18',
-    ];
-    for (const mid of newMonsterIds) {
+
+    const legacySprites = new Set(['M03', 'M06', 'M09', 'M14', 'M19', 'M20']);
+    for (const mid of neededMonsters) {
+      if (legacySprites.has(mid)) continue;
       const mPath = `enemies/enemy_${mid}_2x2_4f`;
       void ArtAssetManager.inst.loadTexture('art_battle', mPath).then((tex) => {
         if (tex) this.monsterMoveFrames.set(mid, sliceTextureFrames(`art_battle:${mPath}`, tex, parseSheetSpec(mPath)));
