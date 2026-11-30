@@ -5,6 +5,7 @@ import type { PlayerStore } from '../data/PlayerStore.ts';
 import { ButtonFX } from '../fx';
 import { ArtAssetManager } from './ArtAssetManager';
 import { AudioManager } from './AudioManager';
+import { LordSkillPopup } from './LordSkillPopup';
 import type { ModalQueue } from './ModalQueue';
 import { attachRedDot } from './RedDotView';
 import {
@@ -70,9 +71,22 @@ export class WallView {
     const wallThumb = createNode('WallArtPreview', 670, 126, overview, 0, 62);
     void ArtAssetManager.inst.applyToNode(wallThumb, 'art_battle', 'env/wall_main');
 
-    const titleBadge = createNode('WallLvBadge', 260, 42, overview, -206, 108);
-    drawBox(titleBadge, 260, 42, '#1C100B', 12, '#F59E0B', 2, 220);
-    createLabel(`主城城墙  Lv.${wallLv}`, 22, '#FEF08A', titleBadge, 0, 0, 240, Label.HorizontalAlign.CENTER, '#1C100B', 2.5, true);
+    const titleBadge = createNode('WallLvBadge', 236, 42, overview, -216, 108);
+    drawBox(titleBadge, 236, 42, '#1C100B', 12, '#F59E0B', 2, 220);
+    createLabel(`主城城墙  Lv.${wallLv}`, 21, '#FEF08A', titleBadge, 0, 0, 220, Label.HorizontalAlign.CENTER, '#1C100B', 2.5, true);
+
+    const lordBtn = createNode('BtnLordSkills', 176, 42, overview, 6, 108);
+    lordBtn.addComponent(ButtonFX);
+    drawBox(lordBtn, 176, 42, '#B45309', 12, '#FEF08A', 2, 225);
+    createLabel('主公技 (3槽)', 18, '#FEF08A', lordBtn, 0, 0, 164, Label.HorizontalAlign.CENTER, '#1C100B', 2, true);
+    bindThrottleClick(lordBtn, () => {
+      AudioManager.inst.playSfx('sfx_click', 0.7);
+      new LordSkillPopup(this.root.parent ?? this.root, {
+        store: this.store,
+        onToast: this.deps.onToast,
+        onChanged: () => this.render(),
+      });
+    });
 
     const drBadge = createNode('WallDrBadge', 210, 42, overview, 226, 108);
     drawBox(drBadge, 210, 42, '#1E293B', 12, '#38BDF8', 2, 225);

@@ -165,6 +165,8 @@ export class BattleView extends Component {
   private lblSpeed!: Label;
   private lblAuto!: Label;
   private lblFocusStatus!: Label;
+  private lblCommand!: Label;
+  private lordSkillBtns: Array<{ btn: Node; lbl: Label }> = [];
   private lblDpsBody!: Label;
   private lblTraits!: Label;
   private traitPanelNode!: Node;
@@ -216,6 +218,7 @@ export class BattleView extends Component {
       loreBonds: store.getLoreBondSummary(),
       codexAtkPct: store.getCodexSummary().factionAtkPct,
       masterBonus: { atkPct: master.totalAtkPct, critRate: master.totalCritRate, critDmg: master.totalCritDmg },
+      lordSkills: store.getLordSkills(),
       wallMaxHp: wall.maxHp,
       wallDamageReduce: wall.damageReduce,
       heroAtkCalculator: calcHeroAtk,
@@ -409,6 +412,32 @@ export class BattleView extends Component {
     const focusChip = createNode('FocusStatusChip', 152, 36, this.node, 268, -280);
     drawBox(focusChip, 152, 36, '#2B1408', 18, '#F59E0B', 1.8, 215);
     this.lblFocusStatus = createLabel('集火:就绪', 16, '#FEF08A', focusChip, 0, 0, 144);
+
+    // M3-3.5 左下角军令条与 3 主公技快捷栏
+    const cmdChip = createNode('CommandChip', 124, 36, this.node, -282, -280);
+    drawBox(cmdChip, 124, 36, '#1E1B4B', 18, '#818CF8', 1.8, 215);
+    this.lblCommand = createLabel('军令 30', 16, '#C7D2FE', cmdChip, 0, 0, 116);
+
+    this.lordSkillBtns = [];
+    this.world.lordSkillSlots.forEach((slot, idx) => {
+      const bx = -146 + idx * 106;
+      const btn = createNode(`LordSkillBtn_${slot.id}`, 98, 42, this.node, bx, -280);
+      btn.addComponent(ButtonFX);
+      drawBox(btn, 98, 42, '#2B1408', 12, slot.colorHex, 1.8, 220);
+      const lbl = createLabel(`${slot.shortName}(${slot.costCommand})`, 14, '#FEF08A', btn, 0, 0, 92);
+      bindThrottleClick(btn, () => {
+        if (!this.world || this.paused) return;
+        const res = this.world.castLordSkill(slot.id);
+        if (res.ok) {
+          AudioManager.inst.playSfx('sfx_ult', 0.8);
+          showToast(this.modalLayer, res.message);
+          this.refreshHud();
+        } else {
+          showToast(this.modalLayer, res.message);
+        }
+      });
+      this.lordSkillBtns.push({ btn, lbl });
+    });
 
     // 5.5 顶部 Boss 专属狂暴大血条（Boss 入场自动显示，≤30% 血亮红狂暴，死亡隐藏）
     this.bossBarNode = createNode('BossHpBarRoot', 560, 52, this.node, 0, 466);
@@ -1148,6 +1177,19 @@ export class BattleView extends Component {
         this.lblFocusStatus.string = '集火:就绪';
       }
     }
+
+    if (this.lblCommand && this.lblCommand.isValid) {
+      this.lblCommand.string = `军令 ${Math.floor(w.command)}`;
+    }
+    w.lordSkillSlots.forEach((slot, idx) => {
+      const item = this.lordSkillBtns[idx];
+      if (!item || !item.lbl.isValid) return;
+      if (slot.cdRemaining > 0) {
+        item.lbl.string = `${slot.shortName} ${Math.ceil(slot.cdRemaining)}s`;
+      } else {
+        item.lbl.string = `${slot.shortName}(${slot.costCommand})`;
+      }
+    });
   }
 
   /** 战场点击命中检测：扩大 +24px 容差，优先命中 Boss > 精英 > 最近小怪 */

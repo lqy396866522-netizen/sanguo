@@ -176,7 +176,12 @@ export function calcTeamPower(
     bonds.immortalSkillCdReduce * 0.5 +
     loreBonus;
   const wallBonus = Math.round(save.wallLevel * 50 * (1 + (lore?.collectionWallHpPct ?? 0) + Math.max(0, extraWallHpPct)));
-  return Math.round(sum * bondBonus + wallBonus);
+  let lordSkillBonus = 0;
+  for (const sid of save.lordSkills?.equipped ?? []) {
+    const lv = Math.max(1, save.lordSkills?.levels?.[sid] ?? 1);
+    lordSkillBonus += (lv - 1) * 60;
+  }
+  return Math.round(sum * bondBonus + wallBonus + lordSkillBonus);
 }
 
 /** V1 英雄升级消耗（coin = round(40 × L^1.6), food = round(coin × 0.5)，保留 gold/expPill 兼容字段） */

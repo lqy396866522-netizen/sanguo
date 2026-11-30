@@ -3,6 +3,11 @@ import type { GachaPoolId } from '../core/configs/GachaConfigs.ts';
 import { HERO_MAP } from '../core/configs/HeroConfigs.ts';
 import { HERO_CODEX_FIRST_GEM, HERO_CODEX_MILESTONES } from '../core/configs/CodexConfigs.ts';
 import { HERO_MASTER_CONFIGS } from '../core/configs/HeroMasterConfigs.ts';
+import {
+  DEFAULT_LORD_SKILLS_EQUIPPED,
+  getLordSkillUpgradeCost,
+  LORD_SKILL_MAP,
+} from '../core/configs/LordSkillConfigs.ts';
 import { LORE_BOND_CONFIGS, LORE_BOND_MAP } from '../core/configs/LoreBondConfigs.ts';
 import { MONSTER_TEMPLATES } from '../core/configs/MonsterConfigs.ts';
 import { evaluateCodexSummary } from '../core/meta/CodexSystem.ts';
@@ -74,6 +79,8 @@ import type {
   HeroMasterSummary,
   HeroMasterTrack,
   HeroSaveState,
+  LordSkillId,
+  LordSkillSaveData,
   LoreBondId,
   LoreBondSummary,
   MonsterId,
@@ -556,6 +563,65 @@ export class PlayerStore {
       message: `一键领取门客大师奖励成功！元宝 +${added.gem ?? 0}`,
       totalGem: added.gem ?? 0,
     };
+  }
+
+  /** M3-3.5：读取主公技配置与等级 */
+  getLordSkills(): LordSkillSaveData {
+    if (!this.state.lordSkills) {
+      this.state.lordSkills = {
+        equipped: [...DEFAULT_LORD_SKILLS_EQUIPPED],
+        levels: { drum: 1, focus_boost: 1, iron_wall: 1, thunder: 1, soul_banner: 1 },
+      };
+    }
+    return this.state.lordSkills;
+  }
+
+  /** M3-3.5：升级主公技（消耗铜钱，Lv.1~10） */
+  upgradeLordSkill(skillId: LordSkillId): { ok: boolean; message: string; newLevel?: number } {
+    const cfg = LORD_SKILL_MAP[skillId];
+    if (!cfg) return { ok: false, message: '主公技不存在' };
+    const ls = this.getLordSkills();
+    const curLv = Math.max(1, ls.levels[skillId] ?? 1);
+    if (curLv >= cfg.maxLevel) {
+      return { ok: false, message: `【${cfg.name}】已达满级 Lv.${cfg.maxLevel}` };
+    }
+    const cost = getLordSkillUpgradeCost(curLv);
+    if (!this.resources.spend({ coin: cost }, `lord_skill_up_${skillId}`, true).ok) {
+      return { ok: false, message: `铜钱不足（需要 ${cost}）` };
+    }
+    ls.levels[skillId] = curLv + 1;
+    this.persist(true);
+    return { ok: true, message: `【${cfg.name}】升至 Lv.${curLv + 1}！`, newLevel: curLv + 1 };
+  }
+
+  /** M3-3.5：装配主公技（最多 3 槽，已满则替换第 3 槽） */
+  equipLordSkill(skillId: LordSkillId): { ok: boolean; message: string } {
+    const cfg = LORD_SKILL_MAP[skillId];
+    if (!cfg) return { ok: false, message: '主公技不存在' };
+    const ls = this.getLordSkills();
+    if (ls.equipped.includes(skillId)) {
+      return { ok: false, message: `【${cfg.name}】已在出战槽位中` };
+    }
+    if (ls.equipped.length < 3) {
+      ls.equipped.push(skillId);
+    } else {
+      ls.equipped[2] = skillId;
+    }
+    this.persist(true);
+    return { ok: true, message: `已装配主公技【${cfg.name}】` };
+  }
+
+  /** M3-3.5：卸下主公技（至少保留 1 个） */
+  unequipLordSkill(skillId: LordSkillId): { ok: boolean; message: string } {
+    const ls = this.getLordSkills();
+    const idx = ls.equipped.indexOf(skillId);
+    if (idx < 0) return { ok: false, message: '该主公技未装配' };
+    if (ls.equipped.length <= 1) {
+      return { ok: false, message: '至少需保留 1 个主公技在战场上' };
+    }
+    ls.equipped.splice(idx, 1);
+    this.persist(true);
+    return { ok: true, message: `已卸下【${LORD_SKILL_MAP[skillId]?.name ?? skillId}】` };
   }
 
   /** M3-3.1：领取单套典故永久收藏里程碑元宝奖励 */

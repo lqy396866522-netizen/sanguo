@@ -375,6 +375,8 @@ export interface PlayerSaveData {
   codex?: CodexSaveData;
   /** M3-3.3：门客大师三线已领取最高阶数 */
   heroMasterClaimed?: HeroMasterClaimMap;
+  /** M3-3.5：主公技与装配槽位 */
+  lordSkills?: LordSkillSaveData;
 
   // ---- V1 兼容镜像字段（渐进过渡，由 SaveMigrator.syncLegacyAndV2 保持同步） ----
   gold: number;
@@ -595,6 +597,35 @@ export interface HeroMasterSummary {
   totalCritDmg: number;
   totalWallHpPct: number;
   totalClaimableStages: number;
+}
+
+export type LordSkillId = 'drum' | 'focus_boost' | 'iron_wall' | 'thunder' | 'soul_banner';
+
+export interface LordSkillConfig {
+  id: LordSkillId;
+  name: string;
+  shortName: string;
+  costCommand: number;
+  cooldown: number;
+  maxLevel: number;
+  colorHex: string;
+  descTemplate: string;
+}
+
+export interface LordSkillSaveData {
+  equipped: LordSkillId[];
+  levels: Record<LordSkillId, number>;
+}
+
+export interface LordSkillRuntime {
+  id: LordSkillId;
+  name: string;
+  shortName: string;
+  level: number;
+  costCommand: number;
+  cooldown: number;
+  cdRemaining: number;
+  colorHex: string;
 }
 
 export interface GachaPullItem {

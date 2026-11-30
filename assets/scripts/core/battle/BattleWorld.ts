@@ -8,6 +8,7 @@ import {
 } from '../configs/MonsterConfigs.ts';
 import { getStageConfig } from '../configs/StageConfigs.ts';
 import { HERO_MAP } from '../configs/HeroConfigs.ts';
+import { DEFAULT_LORD_SKILLS_EQUIPPED, LORD_SKILL_MAP } from '../configs/LordSkillConfigs.ts';
 import { getWeatherConfig, type WeatherConfig } from '../configs/WeatherConfigs.ts';
 import {
   BOND_TRAIT_CONFIGS,
@@ -27,6 +28,8 @@ import type {
   EnemyRuntime,
   HeroRuntime,
   HeroSaveState,
+  LordSkillId,
+  LordSkillRuntime,
   LoreBondSummary,
   MonsterId,
   ProjectileRuntime,
@@ -66,6 +69,7 @@ export interface BattleInitInput {
   loreBonds?: LoreBondSummary;
   codexAtkPct?: number;
   masterBonus?: { atkPct: number; critRate: number; critDmg: number };
+  lordSkills?: { equipped: LordSkillId[]; levels: Record<LordSkillId, number> };
   wallMaxHp: number;
   wallDamageReduce: number;
   heroAtkCalculator: (save: HeroSaveState) => number;
@@ -131,6 +135,18 @@ export class BattleWorld {
   focusTargetUid: number | null = null;
   focusRemaining = 0;
   focusCooldown = 0;
+
+  // M3-3.5 主公技与军令系统
+  command = 30;
+  readonly commandMax = 100;
+  lordSkillSlots: LordSkillRuntime[] = [];
+  private lordDrumTimer = 0;
+  private lordDrumAtkPct = 0;
+  private lordDrumSpeedPct = 0;
+  private lordBannerCritTimer = 0;
+  private lordBannerCritRate = 0;
+  private lordFocusVulnTimer = 0;
+  private lordFocusVulnBonus = 0;
 
   // 城墙状态（护盾取最高不叠加）
   wallHp: number;
@@ -234,6 +250,23 @@ export class BattleWorld {
     this.wallMaxHp = Math.round(input.wallMaxHp);
     this.wallHp = this.wallMaxHp;
     this.wallDamageReduce = Math.min(0.5, Math.max(0, input.wallDamageReduce));
+
+    // 初始化 3 槽主公技
+    const equipped = (input.lordSkills?.equipped ?? DEFAULT_LORD_SKILLS_EQUIPPED).slice(0, 3);
+    this.lordSkillSlots = equipped.map((sid) => {
+      const cfg = LORD_SKILL_MAP[sid];
+      const lv = Math.max(1, input.lordSkills?.levels?.[sid] ?? 1);
+      return {
+        id: sid,
+        name: cfg.name,
+        shortName: cfg.shortName,
+        level: lv,
+        costCommand: cfg.costCommand,
+        cooldown: cfg.cooldown,
+        cdRemaining: 0,
+        colorHex: cfg.colorHex,
+      };
+    });
 
     const team = input.teamSaves.slice(0, 5);
     const uniqueFactions = new Set<string>();
@@ -455,6 +488,15 @@ export class BattleWorld {
 
     // 2. 波次刷怪
     this.updateWaveSpawner(safeDt);
+
+    // 2.5 M3-3.5 军令自然恢复（+3/s）与主公技冷却/Buff推进
+    this.command = Math.min(this.commandMax, this.command + 3 * safeDt);
+    for (const slot of this.lordSkillSlots) {
+      if (slot.cdRemaining > 0) slot.cdRemaining = Math.max(0, slot.cdRemaining - safeDt);
+    }
+    if (this.lordDrumTimer > 0) this.lordDrumTimer = Math.max(0, this.lordDrumTimer - safeDt);
+    if (this.lordBannerCritTimer > 0) this.lordBannerCritTimer = Math.max(0, this.lordBannerCritTimer - safeDt);
+    if (this.lordFocusVulnTimer > 0) this.lordFocusVulnTimer = Math.max(0, this.lordFocusVulnTimer - safeDt);
 
     // 3. 英雄普攻 / 主动技 / 大招与被动状态推进
     this.updateHeroes(safeDt);
@@ -852,7 +894,10 @@ export class BattleWorld {
   private updateHeroes(dt: number): void {
     if (this.loreUltHealCd > 0) this.loreUltHealCd = Math.max(0, this.loreUltHealCd - dt);
     const hasEnemy = this.enemies.length > 0;
-    const genSpeed = this.getTraitLevel('gen_team_speed') * 0.12 + (this.loreBonds?.atkSpeedPct ?? 0);
+    const genSpeed =
+      this.getTraitLevel('gen_team_speed') * 0.12 +
+      (this.loreBonds?.atkSpeedPct ?? 0) +
+      (this.lordDrumTimer > 0 ? this.lordDrumSpeedPct : 0);
     const immortalUltSpeed = this.immortalUltSpeedTimer > 0 ? this.bonds.immortalUltAtkSpeedBuff : 0;
 
     for (const hero of this.heroes) {
@@ -1439,13 +1484,14 @@ export class BattleWorld {
       return;
     }
 
-    // 1. 加攻区（区内相加）：女帝圣旨 + 女帝被动 + 通用词条 + 战神三杰典故 + 个体条件加攻
+    // 1. 加攻区（区内相加）：女帝圣旨 + 女帝被动 + 通用词条 + 战神三杰典故 + 擂鼓主公技 + 个体条件加攻
     let atkZone =
       1 +
       this.teamBuffAtkPct +
       this.wuzetianPassiveAtkPct +
       this.getTraitLevel('gen_team_atk') * 0.12 +
-      (this.loreBonds?.teamAtkPct ?? 0);
+      (this.loreBonds?.teamAtkPct ?? 0) +
+      (this.lordDrumTimer > 0 ? this.lordDrumAtkPct : 0);
     if (isBasic && hero.config.id === 'wukong' && hero.wukongBasicBuffTimer > 0) atkZone += 0.35;
     if (isBasic && hero.config.id === 'taiyin' && (enemy.statuses.slow || enemy.statuses.freeze)) atkZone += 0.2;
     if (hero.config.id === 'baigu' && enemy.statuses.poison) atkZone += 0.15;
@@ -1457,11 +1503,14 @@ export class BattleWorld {
     const vulnVal = enemy.statuses.vuln?.value ?? 0;
     const armorBreakVal = enemy.statuses.armor_break?.value ?? 0;
     const focusVuln =
-      this.focusTargetUid === enemy.uid && this.focusRemaining > 0 ? FOCUS_VULN_BONUS : 0;
+      this.focusTargetUid === enemy.uid && this.focusRemaining > 0
+        ? Math.max(FOCUS_VULN_BONUS, this.lordFocusVulnTimer > 0 ? this.lordFocusVulnBonus : 0)
+        : 0;
     const vulnZone = 1 + Math.max(vulnVal, armorBreakVal, focusVuln);
 
     // 3. 暴击区（暴击率硬上限 75%，必暴状态绕过）
     let critRate = hero.critRate;
+    if (this.lordBannerCritTimer > 0) critRate += this.lordBannerCritRate;
     if (hero.config.id === 'libai' && hero.libaiDrunkTimer > 0) critRate += 0.25;
     critRate = Math.min(0.75, critRate);
     const mustCrit = forceCrit || hero.guanyuForceCritTimer > 0;
@@ -2013,6 +2062,8 @@ export class BattleWorld {
     this.enemies = this.enemies.filter((x) => x.uid !== enemy.uid);
     this.killCount += 1;
     if (killer) killer.killCount += 1;
+    const cmdGain = enemy.kind === 'boss' || enemy.kind === 'elite' ? 6 : 1.5;
+    this.command = Math.min(this.commandMax, this.command + cmdGain);
 
     // 集火目标提前阵亡：立即清除标记并返还 2 秒 CD
     if (this.focusTargetUid === enemy.uid) {
@@ -2276,6 +2327,103 @@ export class BattleWorld {
 
       const ultCd = h.config.ultimate.cooldown * (1 - Math.min(0.55, this.bonds.immortalUltCdReduce + genCd + facCdBonus));
       h.ultCooldownMax = Math.max(5.0, ultCd);
+    }
+  }
+
+  /**
+   * M3-3.5：释放已装配的主公技（校验军令与冷却并触发战场效果）
+   */
+  castLordSkill(skillId: LordSkillId): { ok: boolean; message: string } {
+    if (this.status !== 'running') {
+      return { ok: false, message: '战斗未在进行中' };
+    }
+    const slot = this.lordSkillSlots.find((s) => s.id === skillId);
+    if (!slot) {
+      return { ok: false, message: '未装配该主公技' };
+    }
+    if (slot.cdRemaining > 0) {
+      return { ok: false, message: `${slot.name}冷却中 (${slot.cdRemaining.toFixed(1)}s)` };
+    }
+    if (this.command < slot.costCommand) {
+      return { ok: false, message: `军令不足（需要 ${slot.costCommand}）` };
+    }
+
+    this.command = Math.max(0, this.command - slot.costCommand);
+    slot.cdRemaining = slot.cooldown;
+    const bonus = Math.max(0, slot.level - 1);
+
+    switch (skillId) {
+      case 'drum': {
+        this.lordDrumSpeedPct = 0.35 + bonus * 0.02;
+        this.lordDrumAtkPct = 0.2 + bonus * 0.01;
+        this.lordDrumTimer = 6.0;
+        return { ok: true, message: `擂鼓助威！全队攻速+${Math.round(this.lordDrumSpeedPct * 100)}% 攻击+${Math.round(this.lordDrumAtkPct * 100)}%` };
+      }
+      case 'focus_boost': {
+        if (this.focusTargetUid === null || this.focusRemaining <= 0) {
+          const sorted = [...this.enemies].sort((a, b) => a.y - b.y);
+          if (sorted.length > 0) {
+            this.focusTargetUid = sorted[0].uid;
+          }
+        }
+        this.focusRemaining = Math.max(this.focusRemaining, 6.0);
+        this.lordFocusVulnBonus = 0.3 + bonus * 0.02;
+        this.lordFocusVulnTimer = 6.0;
+        return { ok: true, message: `集火强化！目标易伤+${Math.round(this.lordFocusVulnBonus * 100)}%` };
+      }
+      case 'iron_wall': {
+        const shieldAdd = Math.round(this.wallMaxHp * (0.18 + bonus * 0.01));
+        const healAdd = Math.round(this.wallMaxHp * (0.06 + Math.floor(bonus / 2) * 0.01));
+        this.wallShield = Math.min(Math.round(this.wallMaxHp * 0.5), this.wallShield + shieldAdd);
+        this.wallHp = Math.min(this.wallMaxHp, this.wallHp + healAdd);
+        this.totalHealAndShield += shieldAdd + healAdd;
+        return { ok: true, message: `坚壁清野！护盾+${shieldAdd} 回血+${healAdd}` };
+      }
+      case 'thunder': {
+        const targets = [...this.enemies]
+          .sort((a, b) => (b.kind === 'boss' || b.kind === 'elite' ? 1 : 0) - (a.kind === 'boss' || a.kind === 'elite' ? 1 : 0) || a.y - b.y)
+          .slice(0, 6);
+        const avgAtk =
+          this.heroes.length > 0
+            ? this.heroes.reduce((s, h) => s + h.finalAtk, 0) / this.heroes.length
+            : 100;
+        const mult = 2.8 + bonus * 0.2;
+        const rawDmg = Math.max(10, Math.round(avgAtk * mult));
+        const refHero = this.heroes[0];
+        for (const e of targets) {
+          e.hp = Math.max(0, e.hp - rawDmg);
+          if (refHero) refHero.totalDamage += rawDmg;
+          this.eventQueue.push({
+            type: 'damage',
+            x: e.x,
+            y: e.y,
+            amount: rawDmg,
+            isCrit: true,
+            isUlt: true,
+            heroId: refHero?.config.id ?? 'zhuge',
+            enemyUid: e.uid,
+          });
+          if (e.hp <= 0) {
+            this.onEnemyKilled(e, refHero);
+          } else if (e.kind === 'boss') {
+            e.statuses.armor_break = { remaining: 4.0, value: 0.25, stacks: 1, tickTimer: 0, sourceAtk: rawDmg, sourceHeroSlot: 0 };
+          } else {
+            e.statuses.stun = { remaining: 1.5, value: 1, stacks: 1, tickTimer: 0, sourceAtk: rawDmg, sourceHeroSlot: 0 };
+          }
+        }
+        return { ok: true, message: `九霄天雷！轰击 ${targets.length} 名敌军` };
+      }
+      case 'soul_banner': {
+        const reduceRatio = 0.35 + bonus * 0.02;
+        for (const h of this.heroes) {
+          h.skillTimer = Math.max(0, h.skillTimer * (1 - reduceRatio));
+          h.ultTimer = Math.max(0, h.ultTimer * (1 - reduceRatio));
+          if (h.ultTimer <= 0) h.ultReady = true;
+        }
+        this.lordBannerCritRate = 0.15;
+        this.lordBannerCritTimer = 5.0;
+        return { ok: true, message: `招魂战旗！全队冷却-${Math.round(reduceRatio * 100)}% 暴击+15%` };
+      }
     }
   }
 }
