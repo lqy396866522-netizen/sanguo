@@ -1,5 +1,5 @@
 import { Label, Node, Vec3 } from 'cc';
-import { getItemConfig } from '../core/configs/ItemConfigs.ts';
+import { ITEM_CONFIG_MAP } from '../core/configs/ItemConfigs.ts';
 import { hasAttachments, MAIL_TYPE_LABELS } from '../core/meta/MailSystem.ts';
 import type { MailItem } from '../core/types.ts';
 import type { PlayerStore } from '../data/PlayerStore.ts';
@@ -25,7 +25,7 @@ function formatAttachmentsText(attachments: Record<string, number>): string {
   return Object.entries(attachments ?? {})
     .filter(([, v]) => v > 0)
     .map(([id, cnt]) => {
-      const cfg = getItemConfig(id);
+      const cfg = ITEM_CONFIG_MAP[id];
       return `${cfg?.name ?? id} ×${formatNum(cnt)}`;
     })
     .join('   ');
